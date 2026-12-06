@@ -1,0 +1,38 @@
+# Şampiyon Menajer 26-27 — MVP
+
+Mobil (dikey) futbol menajerliği oyunu. Bağımlılıksız HTML5/JS; tek dosyaya derlenir, telefon tarayıcısında veya ana ekrana eklenerek oynanır.
+
+## Yapı
+| Dosya | İçerik |
+|---|---|
+| `src/core.js` | Oyun çekirdeği (DOM'suz): veri modeli, dünya üretimi, fikstür, maç motoru, transfer, sezon sonu, kayıt formatı |
+| `src/ui.js` | 14 ekranlık arayüz, yönlendirme, yerel kayıt (LZ sıkıştırmalı localStorage) |
+| `src/style.css`, `src/index.html` | Görünüm ve şablon |
+| `build.js` | `dist/index.html` (bağımsız) ve `dist/artifact.html` üretir |
+| `tests/core.test.js` | Çekirdek doğrulama (2 tam sezon, 3.800 maç) |
+| `tests/e2e.js` | Playwright ile uçtan uca arayüz testi |
+
+## Komutlar
+```bash
+npm install
+node build.js
+node tests/core.test.js
+node tests/e2e.js
+```
+
+## Tasarım kararları
+- **Güç modeli:** 19 özellik (1-20) → mevkiye göre ağırlıklı "yetenek" (1-100). Yabancı mevki: uyum katsayısı (0.25–0.9).
+- **Maç motoru:** dakika bazlı. Orta saha gücü → topa sahip olma; hücum/savunma oranı → pozisyon; bitiricilik/kaleci → gol. Kondisyon, moral, form, diziliş, oyun anlayışı, iç saha avantajı ve kırmızı kart (eksik oyuncu) gücü doğrudan değiştirir.
+- **Küme düşme:** Her ligin 5 takımlık alt lig havuzu var (oynanmaz); düşen 3 takım havuza iner, havuzdan en güçlü 3 takım çıkar. Liglerdeki takım sayısı her zaman 100.
+- **Transfer dönemleri:** 1-4. ve 19-22. haftalar. Serbest oyuncular her zaman imzalanabilir.
+
+
+## Gerçek veri (2026-27)
+- `src/data/ENG.js, ESP.js, ITA.js, GER.js, TUR.js`: lig başına bir dosya, elle düzenlenebilir.
+- Takım satırı: `[ad, kısa ad, renk1, renk2, itibar(0-100), "oyuncular"]`.
+- Oyuncu: `Ad Soyad,MEVKİ,yaş,yetenek(1-100),ülke` — `;` ile ayrılır. Mevkiler: GK DR DC DL DM MR MC ML AMR AMC AML ST.
+- `pool`: alt lig havuzu (son sezon küme düşenler + adaylar); kadroları üretilir.
+- 22 oyuncudan az kadrolar eksik mevkilerde kurgusal oyuncularla tamamlanır. Altyapı ve serbest oyuncular kurgusaldır.
+- Kadrolar 2025-26 sezon sonu bilgisine dayanır; yaz 2026 transferleri eksik olabilir. Yetenek puanları tahmindir.
+- Almanya ve Türkiye 18 takım (34 maç); 38 haftalık takvimde 4 milli ara haftası vardır.
+- Logolar kullanılmaz; armalar kulüp renklerinden üretilen genel şekillerdir.
