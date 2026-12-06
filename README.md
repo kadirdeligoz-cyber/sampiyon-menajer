@@ -36,3 +36,6 @@ node tests/e2e.js
 - Kadrolar 2025-26 sezon sonu bilgisine dayanır; yaz 2026 transferleri eksik olabilir. Yetenek puanları tahmindir.
 - Almanya ve Türkiye 18 takım (34 maç); 38 haftalık takvimde 4 milli ara haftası vardır.
 - Logolar kullanılmaz; armalar kulüp renklerinden üretilen genel şekillerdir.
+
+## Oynamak
+GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (kök `index.html` oyunu `dist/` klasörüne yönlendirir).
