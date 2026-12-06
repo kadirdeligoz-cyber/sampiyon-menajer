@@ -117,7 +117,7 @@ t('kayıt/yükleme turu', () => {
 });
 t('transfer: teklif, pazarlık, sözleşme, satış', () => {
   const G = CM.G; const u = G.teams[G.userTeam];
-  u.transferBudget = 50e6; u.wageBudget = CM.wageBill(u) + 200000;
+  u.transferBudget = 200e6; u.wageBudget = CM.wageBill(u) + 2e6;
   const target = Object.values(G.players).find(p => p.team && p.team !== u.id && G.teams[p.team].tier === 1 && !CM.isKeyPlayer(p) && G.teams[p.team].players.length > 19 && CM.ability(p) < CM.teamAvgAbility(u, 11) + 3);
   const ask = CM.askingPrice(target);
   let r = CM.bidForPlayer(target.id, Math.round(ask * 0.5)); assert.strictEqual(r.status, 'rejected');
