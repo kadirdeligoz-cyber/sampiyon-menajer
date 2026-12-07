@@ -20,7 +20,7 @@ const path = require('path');
   await click('[data-act=lg][data-l=TUR]'); await shot('03-secim'); await noHScroll('select');
   await click('[data-act=pickteam] >> nth=4'); await shot('03b-takim');
   await click('[data-act=confirmteam]');
-  await pg.waitForSelector('text=Maç öncesi'); await shot('04-kulup'); await noHScroll('hub'); step('kulüp seçildi');
+  await pg.waitForSelector('[data-act=skipweek]'); await shot('04-kulup'); await noHScroll('hub'); step('kulüp seçildi (0. hafta: sezon açılışı)');
   await click('[data-act=go][data-s=finance]'); await shot('04c-butce'); await noHScroll('finance');
   if (await pg.locator('[data-act=budget]').count()) { await click('[data-act=budget] >> nth=0'); step('bütçe: ' + (await pg.locator('#toast').innerText().catch(() => ''))); }
   await click('[data-act=back]'); await click('[data-act=go][data-s=youth]'); await shot('04d-altyapi'); await noHScroll('youth');
@@ -48,7 +48,9 @@ const path = require('path');
   step('serbest: ' + (await pg.locator('#toast').innerText().catch(() => '')));
   if (await pg.locator('#modal').isVisible()) await click('[data-act=close]');
   // canlı maç
-  await click('#tabs [data-k=hub]'); await click('text=Maç öncesi'); await shot('10-maconcesi'); await noHScroll('prematch');
+  await click('#tabs [data-k=hub]'); await click('[data-act=go][data-s=cup]'); await shot('04e-kupa'); await noHScroll('cup');
+  await click('#tabs [data-k=hub]'); await click('[data-act=skipweek]'); await pg.waitForSelector('text=Maç öncesi');
+  await click('text=Maç öncesi'); await shot('10-maconcesi'); await noHScroll('prematch');
   const fix = await pg.locator('[data-act=autosel]').count(); if (fix) await click('[data-act=autosel]');
   await click('[data-act=kickoff]'); await click('[data-act=speed][data-x="4"]');
   await pg.waitForTimeout(2500); await shot('11-canli'); await noHScroll('live');
@@ -59,13 +61,15 @@ const path = require('path');
   await click('[data-act=afterresult]');
   // kaydet + yeniden yükle
   await pg.reload(); await click('[data-act=continue]'); await pg.waitForSelector('text=Maç öncesi');
-  const wk = await pg.evaluate(() => CM.G.week); if (wk !== 1) errs.push('yükleme sonrası hafta ' + wk); step('kaydet/yükle OK (hafta ' + wk + ')');
+  const wk = await pg.evaluate(() => CM.G.week); if (wk !== 2) errs.push('yükleme sonrası hafta ' + wk); step('kaydet/yükle OK (hafta ' + wk + ')');
   // sezon sonuna kadar hızlı sonuç
-  for (let w = 1; w < 38; w++) {
+  for (let w = 2; w < 40; w++) {
     await click('#tabs [data-k=hub]');
     const offers = await pg.locator('[data-act=offer][data-y="0"]').count(); if (offers) await click('[data-act=offer][data-y="0"]');
     if (await pg.locator('[data-act=skipweek]').count()) { await click('[data-act=skipweek]'); step('milli ara geçildi (hafta ' + w + ')'); if (w === 8) { await shot('04b-milliara'); await noHScroll('idle'); } continue; }
-    await click('text=Maç öncesi'); await click('[data-act=quick]'); await pg.waitForSelector('[data-act=afterresult]');
+    const isCup = await pg.locator('h2:has-text("Türkiye Kupası")').count();
+    await click('text=Maç öncesi'); await click('[data-act=quick]');
+    if (isCup) { await pg.waitForSelector('[data-act=afterresult]'); await shot('17-kupa-sonuc-' + w); step('kupa maçı: ' + (await pg.locator('.sc').innerText()) + ' ' + (await pg.locator('.score + div').first().innerText().catch(() => ''))); } await pg.waitForSelector('[data-act=afterresult]');
     if (w === 20) { await click('#tabs [data-k=table]'); await shot('13-tablo'); await noHScroll('table'); await click('[data-act=go][data-s=fixtures]'); await shot('14-fikstur'); await click('#tabs [data-k=hub]'); continue; }
     await click('[data-act=afterresult]');
   }
@@ -73,7 +77,7 @@ const path = require('path');
   if (await pg.locator('[data-act=seasonend]').count()) await click('[data-act=seasonend]');
   await pg.waitForSelector('[data-act=newseason]'); await shot('15-sezonsonu'); await noHScroll('seasonend'); step('sezon sonu ekranı');
   if (await pg.locator('[data-act=job]').count()) await click('[data-act=job]');
-  await click('[data-act=newseason]'); await pg.waitForSelector('text=Maç öncesi', { timeout: 15000 });
+  await click('[data-act=newseason]'); await pg.waitForSelector('[data-act=skipweek], [data-act=go][data-s=prematch]', { timeout: 15000 });
   const s = await pg.evaluate(() => [CM.G.season, CM.G.week, CM.G.history.length]); step('yeni sezon ' + s.join('/'));
   if (s[0] !== 2027 || s[1] !== 0) errs.push('yeni sezon başlamadı');
   await shot('16-yenisezon');

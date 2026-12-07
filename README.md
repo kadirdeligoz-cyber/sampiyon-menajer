@@ -39,3 +39,11 @@ node tests/e2e.js
 
 ## Oynamak
 GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (kök `index.html` oyunu `dist/` klasörüne yönlendirir).
+
+## Kulüp yönetimi ve kupalar
+- **Bütçe:** Transfer → maaş (haftalık €1 = €100), maaş → transfer (yalnız boş alan, €1 = €50). Oranlar asimetrik; gidip gelerek para üretilemez.
+- **Yönetim:** Hedef sezon başında sabitlenir (Şampiyonluk ≤2., İlk 4, İlk yarı, Orta sıralar, Ligde kalmak). Üst üste 2 sezon tutmazsa ya da küme düşülürse kovulma; yeni kulüpte sayaç sıfırlanır.
+- **Altyapı:** Tesis ve gençlik scoutu 1-5. seviye; genç sayısı, başlangıç kalitesi/potansiyel, büyük yetenek şansı, 21 yaş altı gelişim hızı.
+- **Pazarlık:** Bonservis 3, sözleşme 4 deneme; ardından 1 revize "son teklif" (biraz daha esnek eşik, sonuç kesin).
+- **Takvim:** 40 hafta. 0. hafta sezon açılışı ve Türkiye Süper Kupası (lig şampiyonu – kupa galibi, aynıysa lig ikincisi; tarafsız saha).
+- **Türkiye Kupası:** 18 Süper Lig + 5 alt lig takımı; itibarı en yüksek 9 kulüp 1. turu oynamaz. 5 tur tek maç eleme (Süper Lig'in boş haftalarında), beraberlikte penaltılar, final tarafsız saha. Kupa golleri lig istatistiğine sayılmaz.

@@ -114,7 +114,7 @@ const REAL_DATA = (() => {
 })();
 const LEAGUES = REAL_DATA.map(d => ({ id: d.id, name: d.name, country: d.country, nat: d.nat, strength: d.strength, money: d.money || 1, repBase: d.repBase }));
 const START_SEASON = 2026;
-const SEASON_WEEKS = 38;
+const SEASON_WEEKS = 40; // 0. hafta: sezon açılışı / Süper Kupa; 18 takımlı liglerde boş haftalar kupa turlarıdır
 const NAMES = {
   ENG: [['James', 'Oliver', 'Harry', 'Jack', 'George', 'Thomas', 'William', 'Daniel', 'Callum', 'Ryan', 'Lewis', 'Jordan', 'Connor', 'Luke', 'Adam', 'Joe', 'Ben', 'Sam', 'Nathan', 'Kieran', 'Jamie', 'Mark', 'Lee', 'Aaron', 'Danny', 'Scott', 'Matt', 'Owen', 'Josh', 'Reece'],
     ['Ashworth', 'Bradley', 'Carter', 'Doyle', 'Ellison', 'Fletcher', 'Granger', 'Hartley', 'Ingram', 'Jennings', 'Kerr', 'Lambert', 'Marsh', 'Newell', 'Osborne', 'Parkes', 'Quinn', 'Rowley', 'Shaw', 'Thornton', 'Underwood', 'Vaughan', 'Whitfield', 'Yates', 'Barlow', 'Collins', 'Dawson', 'Hughes', 'Mitchell', 'Pearce', 'Holt', 'Gibbs', 'Royle', 'Stokes', 'Turner']],
@@ -316,6 +316,7 @@ function newGame(managerName, seed) {
     addPlayer(p, null); g.freeAgents.push(p.id);
   }
   for (const L of g.leagues) { L.fixtures = makeFixtures(L.teams); resetTable(L); }
+  setupCups(null);
   return g;
 }
 function setUserTeam(tid) {
@@ -355,9 +356,9 @@ function makeFixtures(teamIds) {
   }
   const weeks = first.map(r => r.map(([h, a]) => ({ h, a, hg: null, ag: null })));
   first.forEach(r => weeks.push(r.map(([h, a]) => ({ h: a, a: h, hg: null, ag: null }))));
-  // 18 takımlı ligler 34 hafta oynar: kalan haftalar eşit aralıklı boş (milli ara) haftalardır
-  const extra = SEASON_WEEKS - weeks.length; if (extra <= 0) return weeks;
-  const idle = new Set(); for (let k = 1; k <= extra; k++) idle.add(Math.round(k * SEASON_WEEKS / (extra + 1)));
+  // 0. hafta herkes için boştur (sezon açılışı / Süper Kupa); kalan boş haftalar eşit aralıklı dağıtılır (kupa / milli ara)
+  const extra = SEASON_WEEKS - 1 - weeks.length; if (extra < 0) return weeks;
+  const idle = new Set([0]); for (let k = 1; k <= extra; k++) idle.add(Math.round(k * (SEASON_WEEKS - 1) / (extra + 1)));
   const out = []; let j = 0; for (let w = 0; w < SEASON_WEEKS; w++) out.push(idle.has(w) || j >= weeks.length ? [] : weeks[j++]);
   return out;
 }
@@ -368,7 +369,9 @@ function sortedTable(L) {
 function leagueOf(tid) { return G.leagues.find(L => L.teams.includes(tid)); }
 function userFixture(week) {
   const L = leagueOf(G.userTeam); const w = L.fixtures[week === undefined ? G.week : week];
-  return (w && w.find(m => m.h === G.userTeam || m.a === G.userTeam)) || null;
+  const lf = w && w.find(m => m.h === G.userTeam || m.a === G.userTeam);
+  if (lf) return lf;
+  return weekTies(week === undefined ? G.week : week).find(m => m.h === G.userTeam || m.a === G.userTeam) || null;
 }
 
 // ---------------------------------------------------------------- KADRO / TAKTİK
@@ -479,6 +482,7 @@ function mkMP(p, pos) { return { p, pos, cond: p.cond, yc: 0, off: false, inj: f
 function Match(home, away, opts) {
   this.opts = opts || {};
   this.h = makeSide(home, true); this.a = makeSide(away, false);
+  if (this.opts.neutral) { this.h.neutral = true; this.a.neutral = true; }
   this.minute = 0; this.half = 1; this.events = []; this.done = false;
   this.ext1 = ri(0, 3); this.ext2 = ri(1, 5); this.scorers = [];
   this.calc(this.h); this.calc(this.a);
@@ -499,7 +503,7 @@ Match.prototype.calc = function (s) {
     if (m.pos === 'GK') gk = e;
     CONTRIB[m.pos].forEach((c, k) => v[k] += c * e);
   }
-  const fm = FORMATIONS[s.formation].mod, mm = MENTALITY[s.mentality]; const ha = s.home ? 1.04 : 1;
+  const fm = FORMATIONS[s.formation].mod, mm = MENTALITY[s.mentality]; const ha = s.home && !s.neutral ? 1.04 : 1;
   s.str = { def: v[0] / REF[0] * fm.def * mm.def * ha, mid: v[1] / REF[1] * fm.mid * mm.mid * ha, att: v[2] / REF[2] * fm.att * mm.att * ha, gk };
 };
 Match.prototype.label = function (min) {
@@ -742,22 +746,27 @@ function applyMatch(mt, fixture) {
   fixture.sc = mt.scorers.map(x => [x.side, x.name, x.min]);
   const L = leagueOf(mt.h.team.id);
   updTable(L, mt.h.team.id, mt.h.goals, mt.a.goals); updTable(L, mt.a.team.id, mt.a.goals, mt.h.goals);
+  applyPlayers(mt, true);
+}
+// Oyuncu güncellemeleri; kupa maçlarında lig istatistikleri (maç, gol, sarı kart birikimi) işlenmez
+function applyPlayers(mt, league) {
   const pend = G._pending || (G._pending = []);
   for (const s of [mt.h, mt.a]) {
     const res = s.goals > (s === mt.h ? mt.a : mt.h).goals ? 1 : s.goals === (s === mt.h ? mt.a : mt.h).goals ? 0 : -1;
     const playedIds = new Set();
     for (const x of mt.allMP(s)) {
       const p = x.p; playedIds.add(p.id);
-      p.st.apps++; p.career.apps++; p.st.goals += x.goals; p.career.goals += x.goals; p.st.assists += x.assists;
-      p.st.rSum += x.rating; p.st.rN++;
+      p.career.apps++; p.career.goals += x.goals;
+      if (league) { p.st.apps++; p.st.goals += x.goals; p.st.assists += x.assists; p.st.rSum += x.rating; p.st.rN++; }
+      else { p.st.cupApps = (p.st.cupApps || 0) + 1; p.st.cupGoals = (p.st.cupGoals || 0) + x.goals; }
       p.ratings.push(x.rating); if (p.ratings.length > 5) p.ratings.shift();
       p.form = p.ratings.reduce((a, b) => a + b, 0) / p.ratings.length;
       p.cond = Math.round(x.cond);
       p.morale = clamp(p.morale + res * 4 + (x.rating - 6.5) * 3, 5, 100);
-      if (x.yc && !x.red) { p.st.yc++; p.ycCount++; if (p.ycCount >= 5) { pend.push({ pid: p.id, ban: 1 }); p.ycCount = 0; } }
+      if (x.yc && !x.red && league) { p.st.yc++; p.ycCount++; if (p.ycCount >= 5) { pend.push({ pid: p.id, ban: 1 }); p.ycCount = 0; } }
       if (x.red) { p.st.rc++; pend.push({ pid: p.id, ban: x.yc >= 2 ? 1 : ri(2, 3) }); }
       if (x.inj) pend.push({ pid: p.id, inj: wpick([1, 1, 2, 2, 3, 4, 6, 9], () => 1) });
-      if (mt.motm === x) p.st.motm++;
+      if (mt.motm === x && league) p.st.motm++;
     }
     for (const pid of s.team.players) if (!playedIds.has(pid)) { const p = G.players[pid]; p.morale = clamp(p.morale - (ability(p) > teamAvgAbility(s.team, 11) ? 2 : 0.5), 5, 100); }
   }
@@ -771,7 +780,7 @@ function updTable(L, id, gf, ga) {
 // ---------------------------------------------------------------- HAFTA DÖNGÜSÜ
 function prepareUserMatch() {
   const f = userFixture(); if (!f) return null;
-  return new Match(G.teams[f.h], G.teams[f.a], { commentary: true, userAutoSubs: !!G.autoSubs });
+  return new Match(G.teams[f.h], G.teams[f.a], { commentary: true, userAutoSubs: !!G.autoSubs, neutral: !!f.neutral, cup: f.cup || null });
 }
 function playWeek(userMatch) {
   if (G.week >= SEASON_WEEKS) return null;
@@ -779,7 +788,7 @@ function playWeek(userMatch) {
   G._pending = [];
   for (const L of G.leagues) {
     results[L.id] = [];
-    for (const f of L.fixtures[w]) {
+    for (const f of (L.fixtures[w] || [])) {
       let mt;
       if (userMatch && (f.h === G.userTeam || f.a === G.userTeam)) { mt = userMatch; if (!mt.done) mt.runToEnd(); }
       else mt = new Match(G.teams[f.h], G.teams[f.a], { commentary: f.h === G.userTeam || f.a === G.userTeam }).runToEnd();
@@ -788,6 +797,7 @@ function playWeek(userMatch) {
       if (f.h === G.userTeam || f.a === G.userTeam) G.lastUserMatch = summarizeMatch(mt);
     }
   }
+  playCupWeek(w, userMatch);
   // haftalık güncellemeler: önce mevcut ceza/sakatlık sayaçlarını düşür, sonra yenileri uygula
   for (const id in G.players) {
     const p = G.players[id];
@@ -814,7 +824,9 @@ function summarizeMatch(mt) {
     id: s.team.id, name: s.team.name, goals: s.goals, stats: s.stats, formation: s.formation,
     players: mt.allMP(s).map(x => ({ pid: x.p.id, name: sname(x.p), pos: x.pos, rating: x.rating, goals: x.goals, assists: x.assists, start: x.start, red: !!x.red, yc: x.yc, inj: x.inj })),
   });
-  return { h: side(mt.h), a: side(mt.a), events: mt.events.filter(e => e.type !== 'flow').slice(-80), scorers: mt.scorers, motm: mt.motm ? { name: pname(mt.motm.p), rating: mt.motm.rating } : null, week: G.week + 1, season: G.season };
+  const tie = mt.tie;
+  return { h: side(mt.h), a: side(mt.a), events: mt.events.filter(e => e.type !== 'flow').slice(-80), scorers: mt.scorers, motm: mt.motm ? { name: pname(mt.motm.p), rating: mt.motm.rating } : null, week: G.week + 1, season: G.season,
+    cup: tie ? { name: tie.cupName, round: tie.round, pen: tie.pen || null, win: tie.win } : null };
 }
 
 // ---------------------------------------------------------------- TRANSFER
@@ -1037,6 +1049,8 @@ function endSeason() {
     summary.leagues.push(rec);
     tab.forEach((r, i) => G.teams[r.id].history.push({ season: summary.season, pos: i + 1, pts: r.pts, league: L.id }));
   }
+  summary.cups = (G.cups || []).filter(c => c.winner).map(c => ({ id: c.id, name: c.name, winner: c.winner, runnerUp: c.runnerUp }));
+  if (G.superCup && G.superCup.winner) summary.cups.unshift({ id: 'TSK', name: G.superCup.name, winner: G.superCup.winner, runnerUp: G.superCup.ties[0].win === G.superCup.ties[0].h ? G.superCup.ties[0].a : G.superCup.ties[0].h });
   const ul = leagueOf(G.userTeam); const urec = summary.leagues.find(l => l.id === ul.id);
   const upos = urec.table.findIndex(r => r.id === G.userTeam) + 1;
   const b = board(); const relegated = upos > urec.table.length - 3; const met = upos <= b.pos;
@@ -1130,6 +1144,8 @@ function startNewSeason(newTeamId) {
   // 6) Yeni fikstür
   G.season++; G.week = 0; G.negotiations = {}; G.inbox = []; G.lastUserMatch = null;
   for (const L of G.leagues) { L.fixtures = makeFixtures(L.teams); resetTable(L); }
+  const trk = (sum.cups || []).find(c => c.id === 'TRK'); const tur = sum.leagues.find(l => l.id === 'TUR');
+  setupCups(tur ? { league: tur, cupWinner: trk ? trk.winner : null } : null);
   for (const tid in G.teams) autoSelect(G.teams[tid], tid === G.userTeam);
   G.phase = 'season';
   const b = board();
@@ -1160,6 +1176,98 @@ function jobOffers() {
   const all = G.leagues.flatMap(L => L.teams).map(id => G.teams[id]);
   const down = new Set(G.lastSummary && G.phase === 'summary' ? G.lastSummary.leagues.flatMap(l => l.relegated) : []);
   return all.filter(t => t.id !== cur.id && !down.has(t.id) && t.rep <= cur.rep + 6).sort((a, b) => b.rep - a.rep).slice(0, 8);
+}
+
+// ---------------------------------------------------------------- KUPALAR (Türkiye Kupası, Türkiye Süper Kupası)
+const CUP_ROUND_NAMES = ['1. tur', 'Son 16', 'Çeyrek final', 'Yarı final', 'Final'];
+function cupWeeks(L) { const out = []; L.fixtures.forEach((w, i) => { if (i > 0 && !w.length) out.push(i); }); return out; }
+function setupCups(prev) {
+  G.cups = []; G.superCup = null;
+  const TL = G.leagues.find(l => l.id === 'TUR'); if (!TL) return;
+  const weeks = cupWeeks(TL);
+  const entrants = TL.teams.concat(G.pools.TUR || []);
+  const size = Math.pow(2, Math.ceil(Math.log2(entrants.length)));
+  const byRep = entrants.slice().sort((a, b) => G.teams[b].rep - G.teams[a].rep);
+  const byes = byRep.slice(0, size - entrants.length);
+  const nRounds = Math.log2(size); const names = CUP_ROUND_NAMES.slice(-nRounds);
+  const cup = { id: 'TRK', name: 'Türkiye Kupası', rounds: names.map((n, i) => ({ name: n, w: weeks[weeks.length - nRounds + i], ties: [] })), alive: entrants.slice(), byes, winner: null, runnerUp: null };
+  if (cup.rounds.some(r => r.w == null)) return; // takvimde yer yoksa kupa oynanmaz
+  G.cups.push(cup); drawRound(cup, 0);
+  // Süper Kupa: lig şampiyonu - kupa galibi (aynı takımsa lig ikincisi); ilk sezon veri dosyasındaki eşleşme
+  let pair = null;
+  if (prev) { const c = prev.league.champion; const w = prev.cupWinner && prev.cupWinner !== c ? prev.cupWinner : prev.league.second; pair = [c, w]; }
+  else { const D = REAL_DATA.find(d => d.id === 'TUR'); const nm = (D && D.superCup) || []; pair = nm.map(n => Object.keys(G.teams).find(id => G.teams[id].name === n)); }
+  if (pair && pair[0] && pair[1] && TL.teams.includes(pair[0]) && TL.teams.includes(pair[1]))
+    G.superCup = { id: 'TSK', name: 'Türkiye Süper Kupası', w: 0, ties: [mkTie(pair[0], pair[1], 'Türkiye Süper Kupası', 'Final', true)], winner: null };
+}
+function mkTie(h, a, cupName, round, neutral) { return { h, a, hg: null, ag: null, pen: null, win: null, cup: true, cupName, round, neutral: !!neutral }; }
+function drawRound(cup, ri) {
+  const r = cup.rounds[ri]; let pool = cup.alive.slice();
+  if (ri === 0 && cup.byes.length) pool = pool.filter(id => !cup.byes.includes(id));
+  pool = shuffle(pool);
+  for (let i = 0; i + 1 < pool.length; i += 2) {
+    let [h, a] = [pool[i], pool[i + 1]];
+    if (G.teams[h].tier === 1 && G.teams[a].tier === 2) [h, a] = [a, h]; // alt lig takımı ev sahibi
+    r.ties.push(mkTie(h, a, cup.name, r.name, r.name === 'Final'));
+  }
+}
+function weekTies(w) {
+  const out = [];
+  if (G.superCup && G.superCup.w === w) out.push(...G.superCup.ties);
+  for (const c of (G.cups || [])) for (const r of c.rounds) if (r.w === w) out.push(...r.ties);
+  return out;
+}
+function shootout(mt) {
+  // 5'er penaltı, eşitlikte seri; bitiricilik isabeti etkiler
+  const prob = side => { const fin = mt.active(side).map(x => x.p.a.finishing).sort((x, y) => y - x).slice(0, 5); const f = fin.reduce((x, y) => x + y, 0) / Math.max(1, fin.length); return clamp(0.62 + f * 0.012, 0.6, 0.86); };
+  const ph = prob(mt.h), pa = prob(mt.a); let h = 0, a = 0;
+  for (let i = 0; i < 5; i++) { if (rnd() < ph) h++; if (rnd() < pa) a++; const left = 4 - i; if (h > a + left || a > h + left) break; }
+  let guard = 0; while (h === a && guard++ < 30) { h += rnd() < ph ? 1 : 0; a += rnd() < pa ? 1 : 0; }
+  if (h === a) h++;
+  return [h, a];
+}
+function playTie(tie, userMatch) {
+  const isUser = tie.h === G.userTeam || tie.a === G.userTeam;
+  let mt;
+  if (userMatch && isUser) { mt = userMatch; if (!mt.done) mt.runToEnd(); }
+  else mt = new Match(G.teams[tie.h], G.teams[tie.a], { commentary: isUser, neutral: tie.neutral, cup: tie.cupName }).runToEnd();
+  tie.hg = mt.h.goals; tie.ag = mt.a.goals; tie.sc = mt.scorers.map(x => [x.side, x.name, x.min]);
+  if (tie.hg === tie.ag) { tie.pen = shootout(mt); mt.log(120, 'end', null, 'Penaltılar: ' + G.teams[tie.h].name + ' ' + tie.pen[0] + '-' + tie.pen[1] + ' ' + G.teams[tie.a].name); }
+  tie.win = tie.hg > tie.ag || (tie.pen && tie.pen[0] > tie.pen[1]) ? tie.h : tie.a;
+  mt.tie = tie;
+  applyPlayers(mt, false);
+  if (isUser) G.lastUserMatch = summarizeMatch(mt);
+  return mt;
+}
+function playCupWeek(w, userMatch) {
+  if (G.superCup && G.superCup.w === w && !G.superCup.winner) {
+    const t = G.superCup.ties[0]; playTie(t, userMatch); G.superCup.winner = t.win;
+    const wt = G.teams[t.win]; wt.transferBudget += roundMoney(2e6 * cupMoney()); wt.trophies = (wt.trophies || 0) + 1;
+    pushNews('Türkiye Süper Kupası ' + wt.name + ' müzesine gitti! ' + scoreLine(t));
+  }
+  for (const c of (G.cups || [])) c.rounds.forEach((r, i) => {
+    if (r.w !== w || r.done) return;
+    for (const t of r.ties) playTie(t, userMatch);
+    const losers = r.ties.map(t => t.win === t.h ? t.a : t.h);
+    c.alive = c.alive.filter(id => !losers.includes(id)); r.done = true;
+    const ut = r.ties.find(t => t.h === G.userTeam || t.a === G.userTeam);
+    if (ut) pushNews(c.name + ' ' + r.name + ': ' + scoreLine(ut) + (ut.win === G.userTeam ? (r.name === 'Final' ? ' — KUPA BİZİM!' : ' — tur atladık!') : ' — kupaya veda ettik.'));
+    if (i + 1 < c.rounds.length) drawRound(c, i + 1);
+    else {
+      const t = r.ties[0]; c.winner = t.win; c.runnerUp = t.win === t.h ? t.a : t.h;
+      const wt = G.teams[c.winner]; wt.transferBudget += roundMoney(6e6 * cupMoney()); wt.rep = clamp(wt.rep + 1, 30, 96); wt.trophies = (wt.trophies || 0) + 1;
+      pushNews(c.name + ' şampiyonu ' + wt.name + '! Finalde ' + scoreLine(t));
+    }
+  });
+}
+function cupMoney() { const L = LEAGUES.find(l => l.id === 'TUR'); return (L && L.money) || 1; }
+function scoreLine(t) { return G.teams[t.h].name + ' ' + t.hg + '-' + t.ag + ' ' + G.teams[t.a].name + (t.pen ? ' (pen. ' + t.pen[0] + '-' + t.pen[1] + ')' : ''); }
+function cupStatus(tid) {
+  // kullanıcı için: kupada hangi turda / elendi / şampiyon
+  const c = (G.cups || [])[0]; if (!c || !c.alive) return null;
+  if (c.winner) return c.winner === tid ? 'Şampiyon' : null;
+  if (c.alive.includes(tid)) { const r = c.rounds.find(x => !x.done); return r ? r.name : null; }
+  return 'Elendi';
 }
 
 // ---------------------------------------------------------------- BÜTÇE AKTARIMI
@@ -1241,7 +1349,7 @@ Object.assign(CM, {
   Match, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
   offerContract, sellToOffer, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,
-  board, BOARD_MAX_MISS, negInfo, BUDGET_RATE, budgetTransfer, academyOf, academyCost, upgradeAcademy, academyOutlook, ACADEMY_MAX,
+  board, BOARD_MAX_MISS, negInfo, weekTies, cupStatus, BUDGET_RATE, budgetTransfer, academyOf, academyCost, upgradeAcademy, academyOutlook, ACADEMY_MAX,
 });
 if (typeof module !== 'undefined' && module.exports) module.exports = CM; else root.CM = CM;
 })(typeof window !== 'undefined' ? window : globalThis);

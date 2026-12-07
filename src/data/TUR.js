@@ -1,6 +1,8 @@
 /* Trendyol Süper Lig 2026-27 (18 takım) — kadrolar 2025-26 sezon sonu bilgisiyle hazırlandı; yaz 2026 transferleri eksik olabilir.
    Yeni yükselen kulüplerin kadroları bilinmediği için bu takımlar oyun içinde üretilen oyuncularla tamamlanır. */
 (globalThis.REAL_DATA = globalThis.REAL_DATA || []).push({
+  // İlk sezon Süper Kupa eşleşmesi (2025-26 lig şampiyonu ve kupa galibi/ikinci) — doğrulanmalı, gerekirse düzenleyin
+  superCup: ['Galatasaray', 'Fenerbahçe'],
   id: 'TUR', name: 'Süper Lig', country: 'Türkiye', nat: 'TUR', strength: 0.88, money: 0.6, repBase: -9,
   pool: [['Antalyaspor', 'ANT', '#E30A17', '#FFFFFF', 58], ['Kayserispor', 'KAY', '#FFD700', '#E30A17', 57], ['Fatih Karagümrük', 'FKG', '#E30A17', '#000000', 56], ['Sivasspor', 'SIV', '#E30A17', '#FFFFFF', 55], ['Esenler Erokspor', 'ERO', '#0055A5', '#FFFFFF', 53]],
   teams: [

@@ -82,7 +82,7 @@ function go(screen, params, opts) {
 }
 function back() { const p = S.stack.pop(); if (p) { S.screen = p[0]; S.params = p[1]; render(); } else go('hub', {}, { reset: true }); }
 const TABS = [['hub', 'Kulüp', 'club'], ['squad', 'Kadro', 'squad'], ['tactics', 'Taktik', 'tactic'], ['transfer', 'Transfer', 'transfer'], ['table', 'Lig', 'league']];
-const TAB_OF = { hub: 'hub', squad: 'squad', player: 'squad', tactics: 'tactics', transfer: 'transfer', table: 'table', fixtures: 'table', prematch: 'hub', result: 'hub', finance: 'hub', youth: 'hub' };
+const TAB_OF = { hub: 'hub', squad: 'squad', player: 'squad', tactics: 'tactics', transfer: 'transfer', table: 'table', fixtures: 'table', prematch: 'hub', result: 'hub', finance: 'hub', youth: 'hub', cup: 'hub' };
 
 function render() {
   const sc = SCREENS[S.screen]; const out = sc(S.params) || {};
@@ -112,7 +112,7 @@ SCREENS.menu = () => {
     ${auto ? `<button class="btn pri block" data-act="continue">Devam et<div class="tiny" style="text-transform:none;letter-spacing:0;font-family:var(--f-body);font-weight:500">${esc(auto.team)} · ${esc(auto.season)} · ${auto.week}. hafta</div></button>` : ''}
     <button class="btn ${auto ? '' : 'pri'} block" data-act="go" data-s="newcareer">Yeni kariyer</button>
     <button class="btn block" data-act="go" data-s="load">Kariyer yükle</button>
-    <div class="card small mut"><b class="acc">Nasıl oynanır</b>Kulübünü seç → kadro ve taktiği ayarla → her hafta maç öncesi ekranından maçı canlı izle veya hızlı sonuçlandır. Transferler 1-4. ve 19-22. haftalarda açıktır; serbest oyuncular her zaman imzalanabilir. Almanya ve Türkiye ligleri 18 takımlıdır (34 maç; 4 hafta milli ara). 38. haftadan sonra sezon sonu ödülleri dağıtılır, her ligde son 3 takım küme düşer. Kadrolar 2025-26 sezon sonu bilgisine dayanır; yetenek puanları tahminidir.</div>` };
+    <div class="card small mut"><b class="acc">Nasıl oynanır</b>Kulübünü seç → kadro ve taktiği ayarla → her hafta maç öncesi ekranından maçı canlı izle veya hızlı sonuçlandır. Transferler 1-4. ve 19-22. haftalarda açıktır; serbest oyuncular her zaman imzalanabilir. Sezon 40 haftadır: 0. hafta açılış (Türkiye Süper Kupası). Almanya ve Türkiye ligleri 18 takımlıdır (34 maç); Süper Lig'in boş haftalarında Türkiye Kupası turları oynanır. Son haftadan sonra sezon sonu ödülleri dağıtılır, her ligde son 3 takım küme düşer. Kadrolar 2025-26 sezon sonu bilgisine dayanır; yetenek puanları tahminidir.</div>` };
 };
 
 // 2. Yeni kariyer
@@ -141,13 +141,15 @@ SCREENS.hub = () => {
   if (g.phase === 'seasonEnd' || g.phase === 'summary') next = `<div class="card"><h3>Sezon tamamlandı</h3><p class="mut small" style="margin:0">Sezon tamamlandı. Şampiyonlar, küme düşenler ve ödüller açıklanmak üzere.</p><button class="btn pri block" data-act="seasonend">Sezon sonu</button></div>`;
   else if (f) {
     const home = f.h === t.id; const opp = team(home ? f.a : f.h); const oL = L.table[opp.id]; const oPos = tab.findIndex(r => r.id === opp.id) + 1;
-    next = `<div class="card"><div class="row"><h2 class="grow">${g.week + 1}. hafta · ${home ? 'İç saha' : 'Deplasman'}</h2><span class="tag ${wn ? 'good' : ''}">${wn ? 'Transfer açık' : 'Transfer kapalı'}</span></div>
-      <div class="row">${crest(opp, 44)}<div class="grow"><h3 class="ell">${esc(opp.name)}</h3><div class="small mut">${oPos}. sırada · ${oL.pts} puan · ${stars(opp.rep)}</div></div></div>
+    const venue = f.neutral ? 'Tarafsız saha' : home ? 'İç saha' : 'Deplasman';
+    next = `<div class="card" ${f.cup ? 'style="border-color:var(--acc)"' : ''}><div class="row"><h2 class="grow">${g.week + 1}. hafta · ${f.cup ? '🏆 ' + esc(f.cupName) + ' · ' + esc(f.round) : venue}</h2><span class="tag ${wn ? 'good' : ''}">${wn ? 'Transfer açık' : 'Transfer kapalı'}</span></div>
+      <div class="row">${crest(opp, 44)}<div class="grow"><h3 class="ell">${esc(opp.name)}</h3><div class="small mut">${oL ? oPos + '. sırada · ' + oL.pts + ' puan · ' : f.cup ? 'Alt lig · ' : ''}${f.cup ? venue + ' · ' : ''}${stars(opp.rep)}</div></div></div>
       <button class="btn pri block" data-act="go" data-s="prematch">Maç öncesi</button></div>`;
   }
-  else next = `<div class="card"><div class="row"><h2 class="grow">${g.week + 1}. hafta · Milli ara</h2><span class="tag ${wn ? 'good' : ''}">${wn ? 'Transfer açık' : 'Transfer kapalı'}</span></div>
-      <p class="mut small" style="margin:0 0 10px">Bu hafta liginizde maç yok. Diğer ligler oynamaya devam ediyor.</p>
-      <button class="btn pri block" data-act="skipweek">Haftayı geç</button></div>`;
+  else { const cupWk = CM.weekTies(g.week).length > 0; const lbl = g.week === 0 ? 'Sezon açılışı' : cupWk ? 'Kupa haftası' : 'Milli ara';
+    next = `<div class="card"><div class="row"><h2 class="grow">${g.week + 1}. hafta · ${lbl}</h2><span class="tag ${wn ? 'good' : ''}">${wn ? 'Transfer açık' : 'Transfer kapalı'}</span></div>
+      <p class="mut small" style="margin:0 0 10px">${g.week === 0 ? 'Hazırlık haftası: kadronuzu ve transferlerinizi planlayın. Lig gelecek hafta başlıyor.' + (cupWk ? ' Bu hafta Türkiye Süper Kupası oynanıyor.' : '') : cupWk ? 'Bu hafta kupa maçları oynanıyor; takımınızın maçı yok.' : 'Bu hafta liginizde maç yok. Diğer ligler oynamaya devam ediyor.'}</p>
+      <button class="btn pri block" data-act="skipweek">Haftayı geç</button></div>`; }
   const offers = g.inbox.filter(m => m.type === 'offer');
   const b = CM.board(); const onTrack = pos <= b.pos;
   const boardCard = g.phase === 'season' && (b.miss || (g.week >= 8 && !onTrack)) ? `<div class="msg ${b.miss && !onTrack ? 'bad' : 'warn'} small"><b>Yönetim${b.miss ? ' son uyarı' : ''}:</b> ${b.miss ? 'Geçen sezon hedef tutmadı. Bu sezon da en kötü ' + b.pos + '. sırada bitiremezseniz yollar ayrılacak.' : 'Hedefin (en kötü ' + b.pos + '. sıra) gerisindesiniz.'} Şu an ${pos}. sıradasınız.</div>` : '';
@@ -156,7 +158,8 @@ SCREENS.hub = () => {
     html: `
     <div class="card"><div class="row">${crest(t, 56)}<div class="grow"><div class="big">${pos}.</div><div class="small mut">${row.pts} puan · ${row.w}G ${row.d}B ${row.l}M · Averaj ${row.gf - row.ga >= 0 ? '+' : ''}${row.gf - row.ga}</div><div class="small">${row.form.map(x => `<span class="tag ${x === 'G' ? 'good' : x === 'M' ? 'bad' : ''}">${x}</span>`).join(' ')}</div></div></div>
       <div class="kv"><div><span>Transfer bütçesi</span><b>${M(t.transferBudget)}</b></div><div><span>Maaş (haftalık)</span><b>${M(CM.wageBill(t))} / ${M(t.wageBudget)}</b></div><div><span>Yönetim hedefi</span><b>${b.target} <span class="mut small">(≤${b.pos}.)</span></b></div><div><span>Kulüp itibarı</span><b>${stars(t.rep)}</b></div></div>
-      <div class="btns"><button class="btn sm" data-act="go" data-s="finance">Bütçe</button><button class="btn sm" data-act="go" data-s="youth">Altyapı</button></div></div>
+      <div class="btns"><button class="btn sm" data-act="go" data-s="finance">Bütçe</button><button class="btn sm" data-act="go" data-s="youth">Altyapı</button>${(g.cups || []).length || g.superCup ? '<button class="btn sm" data-act="go" data-s="cup">Kupalar</button>' : ''}</div>
+      ${CM.cupStatus(t.id) ? `<div class="small mut" style="margin-top:6px">🏆 Türkiye Kupası: <b class="${CM.cupStatus(t.id) === 'Elendi' ? 'bad' : 'acc'}">${CM.cupStatus(t.id)}</b></div>` : ''}</div>
     ${boardCard}
     ${next}
     ${offers.length ? `<h2>Gelen teklifler</h2><div class="list">${offers.map(o => { const p = g.players[o.pid]; return `<div class="li" style="cursor:default;flex-wrap:wrap">${crest(team(o.from), 28)}<div class="grow small">${esc(o.text)}<div class="mut">Piyasa değeri ${M(CM.valueOf(p))}</div></div><div class="row"><button class="btn sm pri" data-act="offer" data-id="${o.id}" data-y="1">Kabul</button><button class="btn sm" data-act="offer" data-id="${o.id}" data-y="0">Ret</button></div></div>`; }).join('')}</div>` : ''}
@@ -340,15 +343,17 @@ SCREENS.fixtures = () => {
   const g = G(); S.lg = S.lg && g.leagues.some(l => l.id === S.lg) ? S.lg : CM.leagueOf(g.userTeam).id;
   const L = g.leagues.find(l => l.id === S.lg); const mineL = L.teams.includes(g.userTeam);
   let html = `<div class="chips">${g.leagues.map(l => `<button class="chip ${l.id === S.lg ? 'on' : ''}" data-act="lgfx" data-l="${l.id}">${esc(l.country)}</button>`).join('')}</div>`;
-  if (S.fxWeek == null) S.fxWeek = Math.min(37, g.week);
+  if (S.fxWeek == null) S.fxWeek = Math.min(CM.SEASON_WEEKS - 1, g.week);
   if (mineL && S.params.mode !== 'week') {
     html += `<div class="row"><h2 class="grow">${esc(userTeam().name)} fikstürü</h2><button class="btn sm" data-act="fxmode" data-m="week">Haftalara göre</button></div>
-      <div class="list">${L.fixtures.map((w, i) => { const f = w.find(m => m.h === g.userTeam || m.a === g.userTeam); if (!f) return `<div class="li" style="cursor:default"><span class="tiny mut num" style="width:28px">${i + 1}</span><div class="grow mut small">Milli ara</div></div>`; const home = f.h === g.userTeam; const opp = team(home ? f.a : f.h);
+      <div class="list">${L.fixtures.map((w, i) => { const f = w.find(m => m.h === g.userTeam || m.a === g.userTeam); if (!f) { const ct = CM.weekTies(i).find(m => m.h === g.userTeam || m.a === g.userTeam); if (ct) { const ho = ct.h === g.userTeam; const op = team(ho ? ct.a : ct.h); const pl = ct.hg != null; const my = ho ? ct.hg : ct.ag, o2 = ho ? ct.ag : ct.hg;
+          return `<div class="li" style="cursor:default"><span class="tiny mut num" style="width:28px">${i + 1}</span>${crest(op, 24)}<div class="grow ell">🏆 ${esc(op.name)} <span class="tiny mut">${esc(ct.round)}</span></div><b class="num ${pl ? (ct.win === g.userTeam ? 'good' : 'bad') : ''}">${pl ? my + '-' + o2 + (ct.pen ? ' p' : '') : i === g.week ? 'Sıradaki' : '-'}</b></div>`; }
+        return `<div class="li" style="cursor:default"><span class="tiny mut num" style="width:28px">${i + 1}</span><div class="grow mut small">${i === 0 ? 'Sezon açılışı' : CM.weekTies(i).length ? 'Kupa haftası' : 'Milli ara'}</div></div>`; } const home = f.h === g.userTeam; const opp = team(home ? f.a : f.h);
         const played = f.hg != null; const my = home ? f.hg : f.ag, op = home ? f.ag : f.hg; const r = played ? (my > op ? 'good' : my < op ? 'bad' : '') : '';
         return `<div class="li" style="cursor:default"><span class="tiny mut num" style="width:28px">${i + 1}</span>${crest(opp, 24)}<div class="grow ell">${esc(opp.name)} <span class="tiny mut">${home ? '(E)' : '(D)'}</span></div><b class="num ${r}">${played ? my + '-' + op : i === g.week ? 'Sıradaki' : '-'}</b></div>`; }).join('')}</div>`;
   } else {
     const w = S.fxWeek;
-    html += `<div class="row"><button class="btn sm" data-act="fxw" data-d="-1" ${w <= 0 ? 'disabled' : ''}>‹</button><h2 class="grow" style="text-align:center">${w + 1}. hafta</h2><button class="btn sm" data-act="fxw" data-d="1" ${w >= 37 ? 'disabled' : ''}>›</button></div>
+    html += `<div class="row"><button class="btn sm" data-act="fxw" data-d="-1" ${w <= 0 ? 'disabled' : ''}>‹</button><h2 class="grow" style="text-align:center">${w + 1}. hafta</h2><button class="btn sm" data-act="fxw" data-d="1" ${w >= CM.SEASON_WEEKS - 1 ? 'disabled' : ''}>›</button></div>
       <div class="list">${L.fixtures[w].length ? '' : '<div class="card mut small">Bu hafta bu ligde maç yok (milli ara).</div>'}${L.fixtures[w].map(f => `<div class="fx ${f.h === g.userTeam || f.a === g.userTeam ? 'me' : ''}"><span class="h">${esc(team(f.h).name)}</span><span class="r">${f.hg != null ? f.hg + '-' + f.ag : 'v'}</span><span class="a2">${esc(team(f.a).name)}</span></div>`).join('')}</div>
       ${mineL ? '<button class="btn block" data-act="fxmode" data-m="team">Takımımın fikstürü</button>' : ''}`;
   }
@@ -381,9 +386,10 @@ SCREENS.prematch = () => {
   const sH = CM.teamStrength(H), sA = CM.teamStrength(A); const L = CM.leagueOf(t.id);
   const cmp = (l, a, b) => `<div class="statrow"><div class="l">${l}</div><div class="v">${a}</div><div class="dbar"><i style="width:${a / (a + b) * 100}%"></i><i style="width:${b / (a + b) * 100}%"></i></div><div class="v">${b}</div></div>`;
   const out = opp.players.map(id => g.players[id]).filter(p => !CM.available(p));
-  return { title: 'Maç öncesi', sub: `${g.week + 1}. hafta · ${esc(L.name)}`, html: `
+  const tpos = id => L.table[id] ? `${CM.sortedTable(L).findIndex(r => r.id === id) + 1}. sıra · ${L.table[id].pts}p` : 'Alt lig';
+  return { title: 'Maç öncesi', sub: `${g.week + 1}. hafta · ${f.cup ? esc(f.cupName) + ' · ' + esc(f.round) + (f.neutral ? ' (tarafsız saha)' : '') : esc(L.name)}`, html: `
     <div class="card"><div class="score"><div class="tm">${crest(H, 52)}<span>${esc(H.name)}</span><span class="tiny mut">${H.formation} · ${CM.MENTALITY[H.mentality].name}</span></div><div class="sc" style="font-size:28px">VS</div><div class="tm">${crest(A, 52)}<span>${esc(A.name)}</span><span class="tiny mut">${A.formation} · ${CM.MENTALITY[A.mentality].name}</span></div></div>
-      <div class="row small mut" style="justify-content:space-between"><span>${CM.sortedTable(L).findIndex(r => r.id === H.id) + 1}. sıra · ${L.table[H.id].pts}p</span><span>${CM.sortedTable(L).findIndex(r => r.id === A.id) + 1}. sıra · ${L.table[A.id].pts}p</span></div></div>
+      <div class="row small mut" style="justify-content:space-between"><span>${tpos(H.id)}</span><span>${tpos(A.id)}</span></div></div>
     <div class="card">${cmp('Savunma', sH.def, sA.def)}${cmp('Orta saha', sH.mid, sA.mid)}${cmp('Hücum', sH.att, sA.att)}${cmp('Kaleci', sH.gk, sA.gk)}</div>
     ${issues.length ? `<div class="msg bad small"><b>Kadronuzda sorun var:</b><br>${issues.map(esc).join('<br>')}<br><button class="btn sm" style="margin-top:8px" data-act="autosel">Otomatik düzelt</button></div>` : ''}
     ${out.length ? `<div class="msg small"><b>${esc(opp.name)} eksikleri:</b> ${out.map(p => esc(CM.sname(p))).join(', ')}</div>` : ''}
@@ -441,24 +447,40 @@ function liveSubModal() {
 // 13. Maç sonucu
 SCREENS.result = () => {
   const g = G(); const r = g.lastUserMatch; if (!r) return { title: 'Sonuç', html: '' };
-  const L = CM.leagueOf(g.userTeam); const wk = L.fixtures[r.week - 1] || [];
+  const L = CM.leagueOf(g.userTeam); const wk = r.cup ? CM.weekTies(r.week - 1) : (L.fixtures[r.week - 1] || []);
   const me = r.h.id === g.userTeam ? r.h : r.a;
   const st = (l, a, b, pct) => `<div class="statrow"><div class="l">${l}</div><div class="v">${a}${pct ? '%' : ''}</div><div class="dbar"><i style="width:${(a + b) ? a / (a + b) * 100 : 50}%"></i><i style="width:${(a + b) ? b / (a + b) * 100 : 50}%"></i></div><div class="v">${b}${pct ? '%' : ''}</div></div>`;
   const hs = r.h.stats, as = r.a.stats;
   const sc = side => r.scorers.filter(x => x.side === side).map(x => `${esc(x.name)} ${x.min}'`).join('<br>');
-  return { title: 'Maç sonucu', sub: `${r.week}. hafta`, back: false, html: `
+  const cupLine = r.cup ? `<div class="small" style="text-align:center;margin-top:6px">🏆 ${esc(r.cup.name)} · ${esc(r.cup.round)}${r.cup.pen ? ` · Penaltılar <b>${r.cup.pen[0]}-${r.cup.pen[1]}</b>` : ''} · <b class="${r.cup.win === g.userTeam ? 'good' : 'bad'}">${r.cup.win === g.userTeam ? (r.cup.round === 'Final' ? 'KUPA BİZİM!' : 'Tur atladık') : 'Elendik'}</b></div>` : '';
+  return { title: 'Maç sonucu', sub: `${r.week}. hafta${r.cup ? ' · ' + esc(r.cup.name) : ''}`, back: false, html: `
     <div class="card"><div class="score"><div class="tm">${crest(team(r.h.id), 46)}<span>${esc(r.h.name)}</span></div><div class="sc">${r.h.goals}-${r.a.goals}</div><div class="tm">${crest(team(r.a.id), 46)}<span>${esc(r.a.name)}</span></div></div>
+      ${cupLine}
       <div class="row small" style="align-items:flex-start"><div class="grow">${sc('h')}</div><div class="grow" style="text-align:right">${sc('a')}</div></div>
       ${r.motm ? `<div class="small mut" style="text-align:center">Maçın oyuncusu: <b class="acc">${esc(r.motm.name)}</b> (${r.motm.rating.toFixed(1)})</div>` : ''}</div>
     <div class="card">${st('Topla oynama', hs.possPct, as.possPct, true)}${st('Şut', hs.shots, as.shots)}${st('İsabetli şut', hs.sot, as.sot)}${st('Korner', hs.corners, as.corners)}${st('Faul', hs.fouls, as.fouls)}${st('Sarı kart', hs.yc, as.yc)}${st('Kırmızı kart', hs.rc, as.rc)}</div>
     <h2>Oyuncu puanları</h2>
     <div class="list">${me.players.map(x => `<div class="li" style="cursor:default">${posTag(x.pos)}<div class="grow ell">${esc(x.name)} ${x.start ? '' : '<span class="tag info">Sonradan</span>'} ${x.goals ? '⚽'.repeat(x.goals) : ''}${x.yc ? ' <span class="tag warn">S</span>' : ''}${x.red ? ' <span class="tag bad">K</span>' : ''}${x.inj ? ' <span class="tag bad">Sakat</span>' : ''}</div><b class="num ${x.rating >= 7.5 ? 'good' : x.rating < 6 ? 'bad' : ''}">${x.rating.toFixed(1)}</b></div>`).join('')}</div>
-    <h2>Haftanın diğer sonuçları</h2>
-    <div class="list">${wk.map(f => `<div class="fx ${f.h === g.userTeam || f.a === g.userTeam ? 'me' : ''}"><span class="h">${esc(team(f.h).name)}</span><span class="r">${f.hg}-${f.ag}</span><span class="a2">${esc(team(f.a).name)}</span></div>`).join('')}</div>
-    <button class="btn pri block" data-act="afterresult">${g.week >= 38 ? 'Sezon sonu' : 'Devam'}</button>` };
+    <h2>${r.cup ? 'Turun diğer sonuçları' : 'Haftanın diğer sonuçları'}</h2>
+    <div class="list">${wk.map(f => `<div class="fx ${f.h === g.userTeam || f.a === g.userTeam ? 'me' : ''}"><span class="h">${esc(team(f.h).name)}</span><span class="r">${f.hg}-${f.ag}${f.pen ? '<span class="tiny"> p' + f.pen[0] + '-' + f.pen[1] + '</span>' : ''}</span><span class="a2">${esc(team(f.a).name)}</span></div>`).join('')}</div>
+    <button class="btn pri block" data-act="afterresult">${g.week >= CM.SEASON_WEEKS ? 'Sezon sonu' : 'Devam'}</button>` };
 };
 
 // 14. Sezon sonu
+// Kupalar
+SCREENS.cup = () => {
+  const g = G(); const tie = f => `<div class="fx ${f.h === g.userTeam || f.a === g.userTeam ? 'me' : ''}"><span class="h">${esc(team(f.h).name)}</span><span class="r">${f.hg != null ? f.hg + '-' + f.ag + (f.pen ? '<span class="tiny"> p' + f.pen[0] + '-' + f.pen[1] + '</span>' : '') : 'v'}</span><span class="a2">${esc(team(f.a).name)}</span></div>`;
+  let html = '';
+  if (g.superCup) { const t = g.superCup.ties[0]; html += `<h2>${esc(g.superCup.name)}</h2><div class="small mut">1. hafta · Tarafsız saha · Lig şampiyonu - Kupa galibi</div><div class="list">${tie(t)}</div>${g.superCup.winner ? `<div class="msg good small">🏆 ${esc(team(g.superCup.winner).name)}</div>` : ''}`; }
+  for (const c of (g.cups || [])) {
+    html += `<h2>${esc(c.name)}</h2>${c.winner ? `<div class="msg good small">🏆 Şampiyon: <b>${esc(team(c.winner).name)}</b></div>` : ''}`;
+    for (const r of c.rounds.slice().reverse()) if (r.ties.length) html += `<div class="small mut" style="margin:10px 0 4px">${esc(r.name)} · ${r.w + 1}. hafta${r.name === 'Final' ? ' · tarafsız saha' : ''}</div><div class="list">${r.ties.map(tie).join('')}</div>`;
+    const next = c.rounds.find(r => !r.ties.length); if (next && !c.winner) html += `<div class="small mut" style="margin-top:8px">Sonraki tur kurası önceki tur bitince çekilir.</div>`;
+    if (c.byes.length) html += `<div class="tiny mut" style="margin-top:8px">1. turu oynamadan Son 16'ya kalanlar: ${c.byes.map(id => esc(team(id).short || team(id).name)).join(', ')}</div>`;
+  }
+  return { title: 'Kupalar', sub: CM.seasonLabel(g.season), html: html || '<div class="card mut">Bu sezon kupa yok.</div>' };
+};
+
 // Bütçe aktarımı
 SCREENS.finance = () => {
   const t = userTeam(); const bill = CM.wageBill(t); const free = Math.max(0, t.wageBudget - bill); const R = CM.BUDGET_RATE;
@@ -503,6 +525,7 @@ SCREENS.seasonend = () => {
     ${s.leagues.map(l => `<div class="card"><h2>${esc(l.name)}</h2><div class="honour">
       ${line('🏆', '<b>' + esc(team(l.champion).name) + '</b> <span class="mut small">' + l.table[0].pts + ' puan</span>')}
       ${line('🥈', esc(team(l.second).name))}${line('🥉', esc(team(l.third).name))}
+      ${l.id === 'TUR' ? (s.cups || []).map(c => line('🏆', esc(c.name) + ': <b>' + esc(team(c.winner).name) + '</b> <span class="mut small">(' + esc(team(c.runnerUp).name) + ')</span>')).join('') : ''}
       ${line('⬇', '<span class="bad">' + l.relegated.map(id => esc(team(id).name)).join(', ') + '</span>')}
       ${l.promoted ? line('⬆', '<span class="good">' + l.promoted.map(id => esc(team(id).name)).join(', ') + '</span>') : ''}
       ${line('⚽', 'Gol kralı: <b>' + esc(l.topScorer.name) + '</b> <span class="mut small">(' + esc(l.topScorer.team) + ', ' + l.topScorer.goals + ' gol)</span>')}
@@ -592,8 +615,8 @@ const ACT = {
   release2: d => { const r = CM.releasePlayer(+d.p); closeModal(); toast(r.msg); if (r.status === 'released') back(); else render(); },
   offer: d => { const r = CM.sellToOffer(+d.id, d.y === '1'); toast(r.msg); autosave(); render(); },
   lgfx: d => { S.lg = d.l; render(); },
-  fxmode: d => { S.params = { mode: d.m }; S.fxWeek = Math.min(37, G().week); render(); },
-  fxw: d => { S.fxWeek = Math.max(0, Math.min(37, S.fxWeek + (+d.d))); render(); },
+  fxmode: d => { S.params = { mode: d.m }; S.fxWeek = Math.min(CM.SEASON_WEEKS - 1, G().week); render(); },
+  fxw: d => { S.fxWeek = Math.max(0, Math.min(CM.SEASON_WEEKS - 1, S.fxWeek + (+d.d))); render(); },
   lgtab: d => { S.lg = d.l; render(); },
   ttabl: d => { S.tableTab = d.k; render(); },
   budget: d => { const r = CM.budgetTransfer(+d.w); toast(r.msg); if (r.ok) { autosave(); render(); } },
@@ -622,7 +645,7 @@ const ACT = {
   subin: d => { const k = S.match.h.team.id === G().userTeam ? 'h' : 'a'; if (S.match.userSub(k, S.subOut, +d.p)) { S.subOut = null; toast('Değişiklik yapıldı.'); } liveSubModal(); drawLive(false); },
   skip: () => { stopTimer(); S.match.runToEnd(); drawLive(false); },
   fulltime: () => { const m = S.match; S.match = null; finishWeek(m); },
-  afterresult: () => { if (G().week >= 38) { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); } else go('hub', {}, { reset: true }); },
+  afterresult: () => { if (G().week >= CM.SEASON_WEEKS) { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); } else go('hub', {}, { reset: true }); },
   seasonend: () => { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); },
   job: d => { S.job = d.t; render(); },
   newseason: () => {

@@ -33,10 +33,10 @@ t('büyük kulüpler daha güçlü ve zengin', () => {
     assert(bud(top) > bud(bot) * 3, L.id + ' bütçe');
   }
 });
-t('fikstür: 38 hafta takvimi, çift devre, haftada tek maç, n-1 iç/n-1 dış', () => {
+t('fikstür: 40 hafta takvimi (0. hafta açılış), çift devre, haftada tek maç, n-1 iç/n-1 dış', () => {
   for (const L of g.leagues) {
     const n = L.teams.length;
-    assert.strictEqual(L.fixtures.length, 38);
+    assert.strictEqual(L.fixtures.length, CM.SEASON_WEEKS); assert.strictEqual(L.fixtures[0].length, 0);
     assert.strictEqual(L.fixtures.flat().length, n * (n - 1));
     assert.strictEqual(L.fixtures.filter(w => w.length).length, 2 * (n - 1));
     const home = {}, away = {}, pairs = new Set();
@@ -58,13 +58,13 @@ t('kullanıcı takımı seçimi', () => { CM.setUserTeam(g.leagues[4].teams[3]);
 // Tam sezon
 let goals = 0, matches = 0, hw = 0, dr = 0, shots = 0, yc = 0, rc = 0, corners = 0, fouls = 0;
 const t0 = Date.now();
-t('38 hafta oynanır, puan tabloları güncellenir', () => {
-  for (let w = 0; w < 38; w++) {
+t('tüm sezon oynanır, puan tabloları güncellenir', () => {
+  for (let w = 0; w < CM.SEASON_WEEKS; w++) {
     const um = CM.prepareUserMatch(); // 18 takımlı ligde milli ara haftalarında null
     while (um && !um.done) um.step();
     CM.playWeek(um);
   }
-  assert.strictEqual(g.week, 38);
+  assert.strictEqual(g.week, CM.SEASON_WEEKS);
   for (const L of g.leagues) {
     const tab = CM.sortedTable(L);
     tab.forEach(r => { assert.strictEqual(r.p, 2 * (L.teams.length - 1)); assert.strictEqual(r.w * 3 + r.d, r.pts); });
@@ -77,6 +77,14 @@ console.log(`   ${matches} maç, ${Date.now() - t0}ms | gol/maç ${(goals / matc
 t('istatistikler gerçekçi aralıkta', () => {
   const gpm = goals / matches; assert(gpm > 2.2 && gpm < 3.3, 'gol ' + gpm);
   assert(hw / matches > 0.38 && hw / matches < 0.56, 'ev'); assert(dr / matches > 0.17 && dr / matches < 0.33, 'beraberlik');
+});
+t('Türkiye Kupası ve Süper Kupa oynandı', () => {
+  const c = g.cups[0]; assert(c && c.winner, 'kupa şampiyonu yok');
+  assert.deepStrictEqual(c.rounds.map(r => r.ties.length), [7, 8, 4, 2, 1]);
+  const TL = g.leagues.find(l => l.id === 'TUR');
+  c.rounds.forEach(r => { assert.strictEqual(TL.fixtures[r.w].length, 0, 'kupa haftasında lig maçı olmamalı'); r.ties.forEach(t => { assert(t.win === t.h || t.win === t.a); if (t.hg === t.ag) assert(t.pen && t.pen[0] !== t.pen[1]); }); });
+  assert(g.superCup && g.superCup.winner, 'süper kupa oynanmadı');
+  console.log('   Süper Kupa: ' + g.teams[g.superCup.winner].name + ' | Türkiye Kupası: ' + g.teams[c.winner].name + ' (final: ' + g.teams[c.rounds[4].ties[0].h].name + ' ' + c.rounds[4].ties[0].hg + '-' + c.rounds[4].ties[0].ag + ' ' + g.teams[c.rounds[4].ties[0].a].name + ')');
 });
 t('kalite sonucu belirler (güçlü takımlar üst sıralarda)', () => {
   let corr = 0;
@@ -103,8 +111,10 @@ t('yeni sezon: küme düşme/yükselme, yaşlanma, yeni fikstür', () => {
   const newTeam = summary.user.relegated ? CM.jobOffers()[0].id : null;
   CM.startNewSeason(newTeam);
   assert.strictEqual(g.season, 2027); assert.strictEqual(g.week, 0);
-  g.leagues.forEach(L => { assert.strictEqual(L.teams.length, SIZES[L.id]); assert.strictEqual(L.fixtures.length, 38); });
+  g.leagues.forEach(L => { assert.strictEqual(L.teams.length, SIZES[L.id]); assert.strictEqual(L.fixtures.length, CM.SEASON_WEEKS); });
   relegated.forEach(id => assert(!g.leagues.some(L => L.teams.includes(id)), 'düşen hâlâ ligde'));
+  const sc = g.superCup.ties[0]; const tur = summary.leagues.find(l => l.id === 'TUR'); const cw = summary.cups.find(c => c.id === 'TRK').winner;
+  assert.strictEqual(sc.h, tur.champion, 'süper kupa: lig şampiyonu'); assert.strictEqual(sc.a, cw !== tur.champion ? cw : tur.second, 'süper kupa: kupa galibi / lig ikincisi');
   assert.strictEqual(new Set(g.leagues.flatMap(L => L.teams)).size, 96);
   const aged = Object.values(g.players).filter(p => agesBefore[p.id] !== undefined);
   assert(aged.every(p => p.age === agesBefore[p.id] + 1));
@@ -136,7 +146,7 @@ t('transfer: teklif, pazarlık, sözleşme, satış', () => {
   r = CM.sellToOffer(999, true); assert.strictEqual(r.status, 'sold', r.msg); assert.notStrictEqual(target.team, u.id);
 });
 t('ikinci sezon da tamamlanır (AI transferleri dahil)', () => {
-  for (let w = 0; w < 38; w++) CM.playWeek(null);
+  for (let w = 0; w < CM.SEASON_WEEKS; w++) CM.playWeek(null);
   CM.G.leagues.forEach(L => CM.sortedTable(L).forEach(r => assert.strictEqual(r.p, 2 * (L.teams.length - 1))));
   const s = CM.endSeason(); CM.startNewSeason(s.user.relegated ? CM.jobOffers()[0].id : null);
   assert.strictEqual(CM.G.season, 2028);
