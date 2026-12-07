@@ -933,11 +933,12 @@ function playWeek(userMatch) {
       else mt = new Match(G.teams[f.h], G.teams[f.a], { commentary: f.h === G.userTeam || f.a === G.userTeam }).runToEnd();
       applyMatch(mt, f);
       results[L.id].push(f);
-      if (f.h === G.userTeam || f.a === G.userTeam) G.lastUserMatch = summarizeMatch(mt);
+      if (f.h === G.userTeam || f.a === G.userTeam) userResult(mt);
     }
   }
   playCupWeek(w, userMatch);
   weeklyEconomy(w);
+  if (G.userTeam) mediaWeekly(w);
   // haftalık güncellemeler: önce mevcut ceza/sakatlık sayaçlarını düşür, sonra yenileri uygula
   for (const id in G.players) {
     const p = G.players[id];
@@ -1170,6 +1171,7 @@ function offerContract(pid, wage, years, terms) {
 function doTransfer(p, buyer, fee, wage, years, deal) {
   const seller = p.team ? G.teams[p.team] : null;
   if (p.loan) returnLoan(p);
+  if (seller && seller.id === G.userTeam && p.pressKeep === G.season) { fanAdd(seller, -6); if (G.media) headline('"Satılık değil" denen ' + pname(p) + ' satıldı! Taraftar tepkili'); }
   const total = deal ? deal.fee : fee;
   if (seller) { seller.players = seller.players.filter(id => id !== p.id); seller.lineup = seller.lineup.map(id => id === p.id ? null : id); seller.bench = seller.bench.filter(id => id !== p.id); seller.transferBudget += fee; }
   else G.freeAgents = G.freeAgents.filter(id => id !== p.id);
@@ -1586,7 +1588,7 @@ function weeklyEconomy(w) {
 function confAdd(k, v, why) {
   const b = G.board; if (!b) return;
   b.conf = clamp((b.conf == null ? 60 : b.conf) + v, 0, 100);
-  b.cmp = b.cmp || { res: 0, fin: 0, fan: 0, cup: 0 }; b.cmp[k] = (b.cmp[k] || 0) + v;
+  b.cmp = b.cmp || { res: 0, fin: 0, fan: 0, cup: 0, med: 0 }; b.cmp[k] = (b.cmp[k] || 0) + v;
   if (why) { (b.log || (b.log = [])).unshift({ s: G.season, w: G.week, v: Math.round(v * 10) / 10, why }); if (b.log.length > 10) b.log.length = 10; }
 }
 function boardWeekly(w) {
@@ -1749,6 +1751,7 @@ function startNewSeason(newTeamId) {
     G.board.conf = Math.round(50 + (G.board.conf - 50) * 0.6); G.board.log = [];
   }
   if (G.shortlist) G.shortlist = G.shortlist.filter(id => G.players[id]);
+  if (G.media) { const m = G.media; m.press = {}; m.promise = null; m.post = null; m.bold = null; m.pressure = newTeamId ? 30 : Math.round(30 + (m.pressure - 30) * 0.5); if (newTeamId) m.rel = Math.round(60 + (m.rel - 60) * 0.5); }
   for (const L of G.leagues) { L.fixtures = makeFixtures(L.teams); resetTable(L); }
   const trk = (sum.cups || []).find(c => c.id === 'TRK'); const tur = sum.leagues.find(l => l.id === 'TUR');
   setupCups(tur ? { league: tur, cupWinner: trk ? trk.winner : null } : null);
@@ -1938,7 +1941,7 @@ function playTie(tie, userMatch) {
   tie.win = tie.hg > tie.ag || (tie.pen && tie.pen[0] > tie.pen[1]) ? tie.h : tie.a;
   mt.tie = tie;
   applyPlayers(mt, false);
-  if (isUser) G.lastUserMatch = summarizeMatch(mt);
+  if (isUser) userResult(mt);
   return mt;
 }
 function playCupWeek(w, userMatch) {
@@ -1968,6 +1971,7 @@ function scoreLine(t) { return G.teams[t.h].name + ' ' + t.hg + '-' + t.ag + ' '
 function cupStatus(tid) {
   // kullanıcı için: kupada hangi turda / elendi / şampiyon
   const c = (G.cups || [])[0]; if (!c || !c.alive) return null;
+  if (!G.teams[tid] || G.teams[tid].league !== 'TUR') return null;
   if (c.winner) return c.winner === tid ? 'Şampiyon' : null;
   if (c.alive.includes(tid)) { const r = c.rounds.find(x => !x.done); return r ? r.name : null; }
   return 'Elendi';
@@ -2087,7 +2091,7 @@ function playEuroWeek(w, userMatch) {
       }
       mt.tie = tie;
       applyPlayers(mt, false);
-      if (isUser) G.lastUserMatch = summarizeMatch(mt);
+      if (isUser) userResult(mt);
     }
     // aşama geçişleri
     if (w === EURO_WEEKS.group[EURO_WEEKS.group.length - 1]) {
@@ -2124,11 +2128,157 @@ function euroStatus(tid) {
     if (c.winner) return { c, text: c.winner === tid ? 'Şampiyon' : 'Elendi' };
     const live = c.ko.slice().reverse().find(r => r.pairs.length);
     if (live) { const p = live.pairs.find(x => x.a === tid || x.b === tid); if (!p) return { c, text: 'Elendi' }; return { c, text: p.win ? (p.win === tid ? live.name + ' (geçti)' : 'Elendi') : live.name }; }
-    const g = c.groups.find(x => x.ids.includes(tid)); const pos = euroGroupTable(g).findIndex(r => r.id === tid) + 1;
-    return { c, text: 'Grup ' + g.name + ' · ' + pos + '. sıra' };
+    const g = c.groups.find(x => x.ids.includes(tid)); const tb = euroGroupTable(g); const pos = tb.findIndex(r => r.id === tid) + 1;
+    return { c, text: 'Grup ' + g.name + (tb.some(r => r.p) ? ' · ' + pos + '. sıra' : ' · ilk maç ' + (EURO_WEEKS.group[0] + 1) + '. haftada') };
   }
   return null;
 }
+
+// ---------------------------------------------------------------- BASIN VE MEDYA
+// Medya baskısı (0-100): sonuçlar, hedefin gerisinde kalma ve iddialı sözlerle artar; yüksek baskı moral ve yönetim güvenini aşındırır.
+// Basınla ilişki (0-100): toplantılara katılım ve üslup; baskının ne kadar hızlı biriktiğini belirler.
+const DERBIES = [['Galatasaray', 'Fenerbahçe'], ['Galatasaray', 'Beşiktaş'], ['Fenerbahçe', 'Beşiktaş'], ['Fenerbahçe', 'Trabzonspor'], ['Arsenal', 'Tottenham Hotspur'], ['Liverpool', 'Everton'], ['Liverpool', 'Manchester United'], ['Manchester City', 'Manchester United'], ['Arsenal', 'Chelsea'],
+  ['Real Madrid', 'FC Barcelona'], ['Real Madrid', 'Atlético de Madrid'], ['Sevilla FC', 'Real Betis'], ['Athletic Club', 'Real Sociedad'], ['Inter', 'AC Milan'], ['AS Roma', 'SS Lazio'], ['Juventus', 'Inter'], ['Borussia Dortmund', 'FC Schalke 04'], ['FC Bayern München', 'Borussia Dortmund'], ['Hamburger SV', 'SV Werder Bremen']];
+const PAPERS = ['Spor Manşet', 'Tribün Gazetesi', 'Gece Postası', 'Futbol Saati', 'Saha Kenarı'];
+function isDerby(a, b) { const x = G.teams[a].name, y = G.teams[b].name; return DERBIES.some(([p, q]) => (p === x && q === y) || (p === y && q === x)); }
+function mediaOf() { if (!G.media) G.media = { pressure: 30, rel: 60, heads: [], press: {}, promise: null, post: null, bold: null }; return G.media; }
+function headline(text) { const m = mediaOf(); m.heads.unshift({ s: G.season, w: G.week, paper: pick(PAPERS), text }); if (m.heads.length > 8) m.heads.length = 8; }
+function teamMorale(t, d, filter) { for (const id of t.players) { const p = G.players[id]; if (!filter || filter(p)) p.morale = clamp(p.morale + d, 5, 100); } }
+function fanAdd(t, d) { t.fans = clamp(fansOf(t) + d, 0, 100); }
+function pressAdd(d) { const m = mediaOf(); m.pressure = clamp(m.pressure + d, 0, 100); }
+function relAdd(d) { const m = mediaOf(); m.rel = clamp(m.rel + d, 0, 100); }
+function pressKey(f) { return G.season + ':' + G.week + ':' + f.h + '-' + f.a; }
+function last5(t) { const L = leagueOf(t.id); const f = L && L.table[t.id] ? L.table[t.id].form.slice(-5) : []; return { n: f.length, ppg: f.length ? f.reduce((s, x) => s + (x === 'G' ? 3 : x === 'B' ? 1 : 0), 0) / f.length : 1.4 }; }
+// Maç öncesi soruları (haftaya/maça göre sabitlenir)
+function pressConference() {
+  const f = userFixture(); if (!f) return null;
+  const m = mediaOf(); const key = pressKey(f);
+  if (m.press.key === key) return m.press;
+  const t = G.teams[G.userTeam]; const oppId = f.h === t.id ? f.a : f.h; const opp = G.teams[oppId];
+  const sU = teamStrength(t), sO = teamStrength(opp); const tot = x => x.def + x.mid + x.att + x.gk;
+  const ratio = tot(sU) / tot(sO) * (f.neutral ? 1 : f.h === t.id ? 1.04 : 0.96); const derby = isDerby(t.id, oppId);
+  const qs = [];
+  const frame = derby ? 'derby' : ratio > 1.08 ? 'fav' : ratio < 0.93 ? 'under' : 'even';
+  qs.push({ id: 'match', frame, opp: oppId, q: derby ? opp.name + ' derbisi öncesi taraftarlara mesajınız?' : frame === 'fav' ? 'Bu maçta açık favorisiniz. Kolay bir maç mı?' : frame === 'under' ? opp.name + ' kâğıt üzerinde daha güçlü. Şansınızı nasıl görüyorsunuz?' : opp.name + ' maçı için beklentiniz?',
+    opts: [{ k: 'confident', label: 'Üç puan bizim olacak', hint: 'Moral +, söz verirsiniz' }, { k: 'respect', label: 'Rakibe saygı duyuyoruz, zor maç', hint: 'Güvenli' }, { k: 'provoke', label: 'Rakip bizden korksun', hint: 'Moral ++, rakip de motive olur, baskı artar' }] });
+  const fm = last5(t);
+  if (fm.n >= 3 && fm.ppg <= 1.0) qs.push({ id: 'form', kind: 'bad', q: 'Son maçlarda işler iyi gitmiyor. Kriz var mı?',
+    opts: [{ k: 'backing', label: 'Oyuncularıma sonuna kadar güveniyorum', hint: 'Takım morali +' }, { k: 'demand', label: 'Herkes daha fazlasını vermeli', hint: 'Formsuzlara mesaj: karakterliler toparlanır, diğerleri bozulur' }, { k: 'blame', label: 'Sorumluluk bende', hint: 'Baskı −, yönetim dürüstlüğü takdir eder' }] });
+  else if (fm.n >= 3 && fm.ppg >= 2.2) qs.push({ id: 'form', kind: 'good', q: 'Harika bir seri yakaladınız. Hedefi büyütüyor musunuz?',
+    opts: [{ k: 'bold', label: 'Evet, hedefimiz zirve', hint: 'Moral +, taraftar +, baskı artar; sonuçlar gelmezse geri döner' }, { k: 'humble', label: 'Maç maç bakıyoruz', hint: 'Baskı −' }] });
+  // gündemdeki oyuncu
+  const sq = t.players.map(id => G.players[id]);
+  const out = sq.filter(p => p.wantsOut || p.complaint).sort((a, b) => valueOf(b) - valueOf(a))[0];
+  const hot = sq.filter(p => p.form >= 7.2 && p.ratings.length >= 3).sort((a, b) => b.form - a.form)[0];
+  const cold = sq.filter(p => p.form < 6.2 && p.ratings.length >= 3 && isKeyPlayer(p)).sort((a, b) => a.form - b.form)[0];
+  if (out) qs.push({ id: 'player', kind: 'out', pid: out.id, q: pname(out) + (out.wantsOut ? ' ayrılmak istiyor mu?' : ' süre almaktan memnun değil gibi. Ne diyeceksiniz?'),
+    opts: [{ k: 'keep', label: 'Satılık değil, burada kalacak', hint: 'Taraftar +, oyuncu −; sezon içinde satarsanız taraftar tepki gösterir' }, { k: 'open', label: 'Doğru teklif gelirse konuşuruz', hint: 'Oyuncu +, taraftar −' }, { k: 'nocomment', label: 'Yorum yok', hint: 'Basınla ilişki −' }] });
+  else if (hot) qs.push({ id: 'player', kind: 'hot', pid: hot.id, q: pname(hot) + ' son haftaların yıldızı. Onun için ne söylersiniz?',
+    opts: [{ k: 'praise', label: 'Dünya çapında bir oyuncu', hint: 'Oyuncu ++; genç ve soğukkanlı değilse rehavet riski' }, { k: 'calm', label: 'Ayakları yere bassın, daha iyisini yapabilir', hint: 'Oyuncu −, genç oyuncuda gelişim +' }, { k: 'team', label: 'Takımın başarısı', hint: 'Takım morali +' }] });
+  else if (cold) qs.push({ id: 'player', kind: 'cold', pid: cold.id, q: pname(cold) + ' formsuz. Kulübeye çekecek misiniz?',
+    opts: [{ k: 'back', label: 'Ona güvenim tam', hint: 'Oyuncu +' }, { k: 'warn', label: 'Forma garantisi kimsede yok', hint: 'Karakterliyse toparlanır, değilse moral −' }] });
+  m.press = { key, w: G.week, s: G.season, opp: oppId, derby, qs, ans: {}, done: false };
+  return m.press;
+}
+function pressAnswer(qid, k) {
+  const pc = pressConference(); if (!pc) return { ok: false, msg: 'Bu hafta maç yok.' };
+  if (pc.ans[qid]) return { ok: false, msg: 'Bu soruyu yanıtladınız.' };
+  const q = pc.qs.find(x => x.id === qid); if (!q || !q.opts.some(o => o.k === k)) return { ok: false, msg: '?' };
+  pc.ans[qid] = k; const t = G.teams[G.userTeam]; const m = mediaOf(); const opp = G.teams[pc.opp]; let msg = '';
+  if (Object.keys(pc.ans).length === 1) relAdd(2);
+  if (qid === 'match') {
+    const mult = pc.derby ? 1.5 : 1;
+    if (k === 'confident') { teamMorale(t, 3); m.promise = { key: pc.key, opp: pc.opp, stake: mult }; msg = 'Oyuncular özgüvenli mesajı sevdi (moral +3). Kazanırsanız taraftar coşacak; kaybederseniz sözünüz hatırlatılacak.'; }
+    else if (k === 'respect') { teamMorale(t, 1); m.promise = { key: pc.key, opp: pc.opp, stake: 0, humble: true }; msg = 'Dengeli bir açıklama. Sürpriz sonuç taraftarı sevindirir.'; }
+    else { teamMorale(t, 5); teamMorale(opp, 4); fanAdd(t, 3); pressAdd(4); relAdd(1); m.promise = { key: pc.key, opp: pc.opp, stake: 2 * mult }; headline(t.name + ' hocasından ' + opp.name + "'a gözdağı!"); msg = 'Manşetlik açıklama! Takımınız ateşlendi (moral +5) ama ' + opp.name + ' de motive oldu.'; }
+  } else if (qid === 'form') {
+    if (k === 'backing') { teamMorale(t, 4); msg = 'Oyuncular arkalarında olduğunuzu hissetti (moral +4).'; }
+    else if (k === 'demand') {
+      let up = 0, down = 0;
+      for (const id of t.players) { const p = G.players[id]; if (p.form >= 6.5) { p.morale = clamp(p.morale + 1, 5, 100); continue; }
+        if ((p.a.workrate + p.a.composure) / 2 >= 12.5) { p.morale = clamp(p.morale + 2, 5, 100); p.form = Math.min(8, p.form + 0.2); up++; } else { p.morale = clamp(p.morale - 6, 5, 100); down++; } }
+      msg = up + ' oyuncu mesajı aldı ve hırslandı, ' + down + ' oyuncu tepki gösterdi.';
+    } else { teamMorale(t, 3); pressAdd(-4); confAdd('med', 1, 'Basında sorumluluk aldı'); fanAdd(t, 1); msg = 'Sorumluluğu üstlendiniz: baskı azaldı, yönetim dürüstlüğü takdir etti.'; }
+    if (q.kind === 'good') { if (k === 'bold') { teamMorale(t, 3); fanAdd(t, 3); pressAdd(6); m.bold = { s: G.season, w: G.week }; headline(t.name + ' zirveye oynuyor!'); msg = 'İddialı mesaj! Taraftar heyecanlandı; artık beklenti yüksek.'; } else { pressAdd(-3); teamMorale(t, 1); msg = 'Ayaklar yere basıyor, baskı azaldı.'; } }
+  } else if (qid === 'player') {
+    const p = G.players[q.pid]; const nm = pname(p);
+    if (q.kind === 'out') {
+      if (k === 'keep') { p.morale = clamp(p.morale - (p.wantsOut ? 5 : 2), 5, 100); fanAdd(t, 2); p.pressKeep = G.season; msg = 'Taraftar mesajınızı alkışladı. ' + nm + ' ise memnun değil.'; }
+      else if (k === 'open') { p.morale = clamp(p.morale + 6, 5, 100); fanAdd(t, -2); msg = nm + ' kapının açık olmasından memnun; taraftar ise tedirgin.'; }
+      else { relAdd(-2); msg = 'Gazeteciler yanıttan memnun kalmadı.'; }
+    } else if (q.kind === 'hot') {
+      if (k === 'praise') { p.morale = clamp(p.morale + 6, 5, 100); if (p.age <= 22 && p.a.composure < 12) { p.form = Math.max(5, p.form - 0.2); msg = nm + ' göklere çıkarıldı (moral +6); genç oyuncuda rehavet riski var.'; } else msg = nm + ' övgüden çok memnun (moral +6).'; headline(nm + ' için "dünya çapında" yorumu'); }
+      else if (k === 'calm') { p.morale = clamp(p.morale - 2, 5, 100); if (p.age <= 23) { p.trA = (p.trA || 0) + 0.6; p.trN = (p.trN || 0) + 1; } msg = nm + ' mesajı aldı; ' + (p.age <= 23 ? 'gelişimine katkı sağlayabilir.' : 'biraz bozuldu.'); }
+      else { teamMorale(t, 1); msg = 'Takım ruhu vurgusu soyunma odasında karşılık buldu.'; }
+    } else {
+      if (k === 'back') { p.morale = clamp(p.morale + 6, 5, 100); msg = nm + ' güveninizi hissetti (moral +6).'; }
+      else if ((p.a.workrate + p.a.composure) / 2 >= 12.5) { p.morale = clamp(p.morale + 2, 5, 100); p.form = Math.min(8, p.form + 0.3); msg = nm + ' eleştiriden güç aldı.'; }
+      else { p.morale = clamp(p.morale - 8, 5, 100); msg = nm + ' açıklamanıza kırıldı (moral −8).'; }
+    }
+  }
+  if (Object.keys(pc.ans).length === pc.qs.length) pc.done = true;
+  return { ok: true, msg };
+}
+// Kullanıcının her maçından sonra: söz kontrolü, baskı, manşet, maç sonu sorusu
+function userResult(mt) {
+  G.lastUserMatch = summarizeMatch(mt);
+  const r = G.lastUserMatch; const me = r.h.id === G.userTeam ? r.h : r.a, op = me === r.h ? r.a : r.h;
+  const t = G.teams[G.userTeam]; const m = mediaOf();
+  let res = me.goals > op.goals ? 1 : me.goals < op.goals ? -1 : 0;
+  if (r.cup && r.cup.pen && r.cup.win) res = r.cup.win === G.userTeam ? 1 : -1;
+  const derby = isDerby(me.id, op.id); const big = t.rep >= 78;
+  const relK = 1.3 - m.rel / 200;
+  pressAdd((res < 0 ? 5 * (big ? 1.4 : 1) * (derby ? 1.5 : 1) : res > 0 ? -4 : 1) * (res < 0 ? relK : 1));
+  const pr = m.promise; m.promise = null;
+  if (pr && pr.opp === op.id) {
+    if (pr.humble) { if (res >= 0 && G.teams[op.id].rep > t.rep + 4) fanAdd(t, 2); }
+    else if (res > 0) { fanAdd(t, 2 * pr.stake); pressAdd(-3 * pr.stake); }
+    else { fanAdd(t, -3 * pr.stake); pressAdd(5 * pr.stake); headline(t.name + ' hocasının sözleri boşa çıktı'); }
+  }
+  // manşetler
+  const row = leagueOf(t.id).table[t.id]; const f = row ? row.form : [];
+  if (derby) headline(res > 0 ? 'Derbinin galibi ' + t.name + '!' : res < 0 ? t.name + ' derbide yıkıldı' : 'Derbide kazanan yok');
+  else if (res > 0 && me.goals - op.goals >= 3) headline(t.name + ' farka koştu: ' + me.goals + '-' + op.goals);
+  else if (res < 0 && f.length >= 3 && f.slice(-3).every(x => x === 'M')) { let n = 0; for (let i = f.length - 1; i >= 0 && f[i] === 'M'; i--) n++; headline(t.name + "'da kriz kapıda: üst üste " + n + ' yenilgi'); }
+  else if (r.cup && r.cup.euro && res > 0) headline(t.name + " Avrupa'da güldü");
+  // maç sonu sorusu
+  let post = null;
+  if (me.stats.rc > 0 && res <= 0) post = { kind: 'ref', q: 'Kırmızı kart maçı belirledi mi? Hakem hakkında ne düşünüyorsunuz?', opts: [{ k: 'ref', label: 'Hakem maçın önüne geçti', hint: 'Taraftar +, ceza riski' }, { k: 'self', label: 'Önce kendimize bakmalıyız', hint: 'Moral +, yönetim +' }, { k: 'nocomment', label: 'Yorum yok', hint: '' }] };
+  else if (res < 0) post = { kind: 'loss', q: 'Mağlubiyetin sebebi neydi?', opts: [{ k: 'self', label: 'Benim hatam, sorumluluk bende', hint: 'Baskı −, moral +' }, { k: 'players', label: 'Oyuncular gereğini yapmadı', hint: 'Baskı oyunculara geçer, moral −' }, { k: 'luck', label: 'Şanssızdık, oyunumuz iyiydi', hint: 'Basınla ilişki −' }] };
+  else if (res > 0 && (derby || me.goals - op.goals >= 3 || (r.cup && r.cup.win === G.userTeam))) post = { kind: 'win', q: 'Büyük galibiyet! Kime armağan ediyorsunuz?', opts: [{ k: 'fans', label: 'Taraftarımıza', hint: 'Taraftar +' }, { k: 'players', label: 'Oyuncularıma', hint: 'Moral +' }, { k: 'humble', label: 'Daha yolun başındayız', hint: 'Baskı −' }] };
+  m.post = post ? Object.assign(post, { s: G.season, w: G.week, opp: op.id }) : null;
+}
+function postAnswer(k) {
+  const m = mediaOf(); const p = m.post; if (!p) return { ok: false, msg: 'Soru yok.' };
+  const t = G.teams[G.userTeam]; m.post = null; relAdd(1);
+  if (p.kind === 'ref') {
+    if (k === 'ref') { fanAdd(t, 2); relAdd(-2); if (rnd() < 0.4) { const L = LEAGUES.find(l => l.id === t.league); const fine = roundMoney(60000 * ((L && L.money) || 1)); t.transferBudget -= fine; finAdd('fine', -fine); confAdd('med', -2, 'Hakem açıklamasına para cezası'); headline('Federasyondan ' + t.name + ' hocasına ceza'); return { ok: true, msg: 'Federasyon ' + fmtMoney(fine) + ' para cezası verdi; yönetim rahatsız.' }; } return { ok: true, msg: 'Taraftar arkanızda; bu sefer ceza çıkmadı.' }; }
+    if (k === 'self') { teamMorale(t, 2); confAdd('med', 0.5); return { ok: true, msg: 'Olgun açıklama: oyuncular ve yönetim memnun.' }; }
+    return { ok: true, msg: 'Kısa kestiniz.' };
+  }
+  if (p.kind === 'loss') {
+    if (k === 'self') { pressAdd(-4); teamMorale(t, 2); return { ok: true, msg: 'Yükü üstlendiniz; baskı azaldı.' }; }
+    if (k === 'players') { pressAdd(-2); teamMorale(t, -4); return { ok: true, msg: 'Soyunma odasında rahatsızlık var (moral −4).' }; }
+    relAdd(-3); return { ok: true, msg: 'Gazeteciler açıklamanızı inandırıcı bulmadı.' };
+  }
+  if (k === 'fans') { fanAdd(t, 3); return { ok: true, msg: 'Tribünler adınızı haykırıyor (taraftar +3).' }; }
+  if (k === 'players') { teamMorale(t, 3); return { ok: true, msg: 'Oyuncular jesti sevdi (moral +3).' }; }
+  pressAdd(-3); return { ok: true, msg: 'Mütevazı mesaj; beklenti dengelendi.' };
+}
+// Haftalık: baskının etkileri ve geri çekilmesi, toplantı kaçırma, iddialı söz kontrolü
+function mediaWeekly(w) {
+  const m = mediaOf(); const t = G.teams[G.userTeam]; if (!t) return;
+  const hadMatch = G.lastUserMatch && G.lastUserMatch.season === G.season && G.lastUserMatch.week === w + 1;
+  if (hadMatch && (!m.press || m.press.w !== w || m.press.s !== G.season || !Object.keys(m.press.ans).length)) relAdd(-1.5);
+  if (m.post && (m.post.w !== w || m.post.s !== G.season)) m.post = null;
+  const b = board(); const L = leagueOf(t.id); const pos = sortedTable(L).findIndex(r => r.id === t.id) + 1;
+  if (w >= 6 && pos > b.pos) pressAdd(1 * (1.3 - m.rel / 200));
+  if (m.bold && m.bold.s === G.season && pos > 3 && w >= 8) pressAdd(0.8);
+  m.pressure = clamp(m.pressure + (30 - m.pressure) * 0.06, 0, 100);
+  if (m.pressure >= 70) { teamMorale(t, -1, p => p.a.composure < 12); confAdd('med', -0.2, w % 4 === 0 ? 'Medya baskısı' : null); }
+  m.rel = clamp(m.rel + (60 - m.rel) * 0.03, 0, 100);
+}
+function mediaLabel(v) { return v >= 75 ? 'Çok yüksek' : v >= 55 ? 'Yüksek' : v >= 35 ? 'Normal' : 'Düşük'; }
 
 // ---------------------------------------------------------------- BÜTÇE AKTARIMI
 // Haftalık maaş bütçesi kalıcıdır, transfer bütçesi tek seferliktir; bu yüzden oranlar asimetrik (gidip gelerek para üretilemez).
@@ -2209,7 +2359,7 @@ Object.assign(CM, {
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
   Match, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
-  offerContract, sellToOffer, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
+  offerContract, sellToOffer, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
   willingToJoin, preEligible, settlePreContracts, aiPreContracts, swapWorth, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
   CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,

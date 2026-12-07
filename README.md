@@ -110,3 +110,28 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 
   Bu tutarlar Türk kulüpleri için bütçe dengesini değiştirir.
 - **Yönetim, taraftar ve itibar**: tur atlamak yönetimin güvenini ve taraftar memnuniyetini artırır. Şampiyonluk itibarı artırır ve kupa sayısına eklenir.
+
+## Basın ve medya
+- **Maç öncesi basın toplantısı**: isteğe bağlı, her maç için 1-3 soru. Sorular, cevaplar ve etkileri:
+
+  | Soru | Cevaplar | Etki |
+  |---|---|---|
+  | **Maçın çerçevesi** (derbi / favori / zor deplasman / dengeli) | Üç puan bizim olacak | Takım morali artar; söz verilmiş olur |
+  | | Rakibe saygı | Güvenli; risk yok |
+  | | Rakip bizden korksun | Takımın morali daha çok artar, ama rakip de motive olur ve medya baskısı yükselir |
+  | **Form** (kötü seri) | Güven / Herkes daha fazlasını vermeli / Sorumluluk bende | "Herkes daha fazlasını vermeli" cevabında karakterli oyuncular toparlanır, diğerlerinin morali bozulur |
+  | **Form** (iyi seri) | Zirve iddiası / Maç maç | İddia, sonuç gelmezse medya baskısı olarak geri döner |
+  | **Gündemdeki oyuncu** (ayrılmak isteyen, formda olan, formsuz yıldız) | Örneğin "Satılık değil" | Oyuncuyu "satılık değil" dedikten sonra aynı sezon satarsanız taraftar tepki gösterir |
+
+- **Söz kontrolü**: iddialı sözler maç sonucuyla birlikte taraftar ve medya baskısına yansır. Derbilerde etki 1,5 katıdır.
+- **Maç sonu sorusu**:
+  - Kırmızı kart görüp kazanamadığınızda hakem sorusu gelir. Hakemi eleştirirseniz %40 ihtimalle federasyon para cezası verir ve yönetimin güveni düşer.
+  - Mağlubiyetten ve büyük galibiyetlerden sonra da birer soru gelir.
+- **Medya baskısı (0-100)**:
+  - Artar: mağlubiyetler (büyük kulüp ve derbide daha çok), hedefin gerisinde kalmak, iddialı sözler.
+  - Her hafta kendiliğinden ortalamaya geri çekilir.
+  - 70'in üzerinde: soğukkanlılığı düşük oyuncuların morali ve yönetimin güveni her hafta aşınır.
+- **Basınla ilişki**:
+  - Toplantıya katılmak ilişkiyi güçlendirir; maç oynadığınız halde toplantıya katılmamak zayıflatır.
+  - İlişki düşükse mağlubiyet sonrası baskı daha hızlı birikir.
+- **Manşetler**: derbi, farklı skor, üst üste yenilgi, Avrupa galibiyeti ve iddialı açıklamalar ana ekranda kurgusal gazetelerin manşetlerine dönüşür.

@@ -76,12 +76,16 @@ const path = require('path');
   await click('#tabs [data-k=hub]'); await click('[data-act=go][data-s=cup]'); await shot('04e-kupa'); await noHScroll('cup');
   await click('#tabs [data-k=hub]'); await click('[data-act=skipweek]'); await pg.waitForSelector('text=Maç öncesi');
   await click('text=Maç öncesi'); await shot('10-maconcesi'); await noHScroll('prematch');
+  await click('[data-act=go][data-s=press]'); await shot('10c-basin'); await noHScroll('press');
+  let qn = 0; while (await pg.locator('[data-act=pressans]').count() && qn++ < 4) await click('[data-act=pressans] >> nth=' + (qn === 1 ? 2 : 0));
+  await shot('10d-basin-cevap'); step('basın: ' + (await pg.locator('#view .msg').count()) + ' cevap'); await click('[data-act=back]');
   const fix = await pg.locator('[data-act=autosel]').count(); if (fix) await click('[data-act=autosel]');
   await click('[data-act=kickoff]'); await click('[data-act=speed][data-x="4"]');
   await pg.waitForTimeout(2500); await shot('11-canli'); await noHScroll('live');
   await click('[data-act=lsub]'); await click('[data-act=linstr][data-k=tempo][data-v="1"]'); await click('[data-act=subout] >> nth=7'); await click('[data-act=subin] >> nth=0'); await click('[data-act=close]');
   await click('[data-act=pause]'); await click('[data-act=skip]');
   await pg.waitForSelector('#ftbtn:not([disabled])'); await click('#ftbtn'); await shot('12-sonuc'); await noHScroll('result'); step('canlı maç bitti');
+  if (await pg.locator('[data-act=postans]').count()) { await pg.locator('[data-act=postans]').first().scrollIntoViewIfNeeded(); await shot('12b-mac-sonu-basin'); await click('[data-act=postans] >> nth=0'); step('maç sonu basın: ' + (await pg.locator('#view .msg').first().innerText())); }
   const sc = await pg.locator('.sc').innerText(); step('skor ' + sc);
   await click('[data-act=afterresult]');
   // kaydet + yeniden yükle
@@ -96,6 +100,7 @@ const path = require('path');
     if (await pg.locator('[data-act=skipweek]').count()) { await click('[data-act=skipweek]'); step('milli ara geçildi (hafta ' + w + ')'); if (w === 8) { await shot('04b-milliara'); await noHScroll('idle'); } continue; }
     const isCup = await pg.locator('h2:has-text("Türkiye Kupası")').count(); const isEuro = await pg.locator('h2:has-text("⭐")').count();
     await click('text=Maç öncesi'); if (isEuro && !euroShots) await shot('10b-avrupa-oncesi'); await click('[data-act=quick]');
+    if (await pg.locator('[data-act=postans]').count()) await click('[data-act=postans] >> nth=0');
     if (isEuro) { await pg.waitForSelector('[data-act=afterresult]'); if (euroShots++ < 2) await shot('18-avrupa-sonuc-' + euroShots); step('Avrupa maçı (hafta ' + w + '): ' + (await pg.locator('.sc').innerText()) + ' ' + (await pg.locator('.score + div').first().innerText().catch(() => ''))); await click('[data-act=afterresult]'); continue; }
     if (isCup) { await pg.waitForSelector('[data-act=afterresult]'); await shot('17-kupa-sonuc-' + w); step('kupa maçı: ' + (await pg.locator('.sc').innerText()) + ' ' + (await pg.locator('.score + div').first().innerText().catch(() => ''))); } await pg.waitForSelector('[data-act=afterresult]');
     if (w === 20 && !(await pg.evaluate(() => CM.G.week === 20))) { await click('#tabs [data-k=table]'); await shot('13-tablo'); await noHScroll('table'); await click('[data-act=go][data-s=fixtures]'); await shot('14-fikstur'); await click('#tabs [data-k=hub]'); continue; }

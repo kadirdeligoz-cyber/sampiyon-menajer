@@ -1258,11 +1258,12 @@ function playWeek(userMatch) {
       else mt = new Match(G.teams[f.h], G.teams[f.a], { commentary: f.h === G.userTeam || f.a === G.userTeam }).runToEnd();
       applyMatch(mt, f);
       results[L.id].push(f);
-      if (f.h === G.userTeam || f.a === G.userTeam) G.lastUserMatch = summarizeMatch(mt);
+      if (f.h === G.userTeam || f.a === G.userTeam) userResult(mt);
     }
   }
   playCupWeek(w, userMatch);
   weeklyEconomy(w);
+  if (G.userTeam) mediaWeekly(w);
   // haftalık güncellemeler: önce mevcut ceza/sakatlık sayaçlarını düşür, sonra yenileri uygula
   for (const id in G.players) {
     const p = G.players[id];
@@ -1495,6 +1496,7 @@ function offerContract(pid, wage, years, terms) {
 function doTransfer(p, buyer, fee, wage, years, deal) {
   const seller = p.team ? G.teams[p.team] : null;
   if (p.loan) returnLoan(p);
+  if (seller && seller.id === G.userTeam && p.pressKeep === G.season) { fanAdd(seller, -6); if (G.media) headline('"Satılık değil" denen ' + pname(p) + ' satıldı! Taraftar tepkili'); }
   const total = deal ? deal.fee : fee;
   if (seller) { seller.players = seller.players.filter(id => id !== p.id); seller.lineup = seller.lineup.map(id => id === p.id ? null : id); seller.bench = seller.bench.filter(id => id !== p.id); seller.transferBudget += fee; }
   else G.freeAgents = G.freeAgents.filter(id => id !== p.id);
@@ -1911,7 +1913,7 @@ function weeklyEconomy(w) {
 function confAdd(k, v, why) {
   const b = G.board; if (!b) return;
   b.conf = clamp((b.conf == null ? 60 : b.conf) + v, 0, 100);
-  b.cmp = b.cmp || { res: 0, fin: 0, fan: 0, cup: 0 }; b.cmp[k] = (b.cmp[k] || 0) + v;
+  b.cmp = b.cmp || { res: 0, fin: 0, fan: 0, cup: 0, med: 0 }; b.cmp[k] = (b.cmp[k] || 0) + v;
   if (why) { (b.log || (b.log = [])).unshift({ s: G.season, w: G.week, v: Math.round(v * 10) / 10, why }); if (b.log.length > 10) b.log.length = 10; }
 }
 function boardWeekly(w) {
@@ -2074,6 +2076,7 @@ function startNewSeason(newTeamId) {
     G.board.conf = Math.round(50 + (G.board.conf - 50) * 0.6); G.board.log = [];
   }
   if (G.shortlist) G.shortlist = G.shortlist.filter(id => G.players[id]);
+  if (G.media) { const m = G.media; m.press = {}; m.promise = null; m.post = null; m.bold = null; m.pressure = newTeamId ? 30 : Math.round(30 + (m.pressure - 30) * 0.5); if (newTeamId) m.rel = Math.round(60 + (m.rel - 60) * 0.5); }
   for (const L of G.leagues) { L.fixtures = makeFixtures(L.teams); resetTable(L); }
   const trk = (sum.cups || []).find(c => c.id === 'TRK'); const tur = sum.leagues.find(l => l.id === 'TUR');
   setupCups(tur ? { league: tur, cupWinner: trk ? trk.winner : null } : null);
@@ -2263,7 +2266,7 @@ function playTie(tie, userMatch) {
   tie.win = tie.hg > tie.ag || (tie.pen && tie.pen[0] > tie.pen[1]) ? tie.h : tie.a;
   mt.tie = tie;
   applyPlayers(mt, false);
-  if (isUser) G.lastUserMatch = summarizeMatch(mt);
+  if (isUser) userResult(mt);
   return mt;
 }
 function playCupWeek(w, userMatch) {
@@ -2293,6 +2296,7 @@ function scoreLine(t) { return G.teams[t.h].name + ' ' + t.hg + '-' + t.ag + ' '
 function cupStatus(tid) {
   // kullanıcı için: kupada hangi turda / elendi / şampiyon
   const c = (G.cups || [])[0]; if (!c || !c.alive) return null;
+  if (!G.teams[tid] || G.teams[tid].league !== 'TUR') return null;
   if (c.winner) return c.winner === tid ? 'Şampiyon' : null;
   if (c.alive.includes(tid)) { const r = c.rounds.find(x => !x.done); return r ? r.name : null; }
   return 'Elendi';
@@ -2412,7 +2416,7 @@ function playEuroWeek(w, userMatch) {
       }
       mt.tie = tie;
       applyPlayers(mt, false);
-      if (isUser) G.lastUserMatch = summarizeMatch(mt);
+      if (isUser) userResult(mt);
     }
     // aşama geçişleri
     if (w === EURO_WEEKS.group[EURO_WEEKS.group.length - 1]) {
@@ -2449,11 +2453,157 @@ function euroStatus(tid) {
     if (c.winner) return { c, text: c.winner === tid ? 'Şampiyon' : 'Elendi' };
     const live = c.ko.slice().reverse().find(r => r.pairs.length);
     if (live) { const p = live.pairs.find(x => x.a === tid || x.b === tid); if (!p) return { c, text: 'Elendi' }; return { c, text: p.win ? (p.win === tid ? live.name + ' (geçti)' : 'Elendi') : live.name }; }
-    const g = c.groups.find(x => x.ids.includes(tid)); const pos = euroGroupTable(g).findIndex(r => r.id === tid) + 1;
-    return { c, text: 'Grup ' + g.name + ' · ' + pos + '. sıra' };
+    const g = c.groups.find(x => x.ids.includes(tid)); const tb = euroGroupTable(g); const pos = tb.findIndex(r => r.id === tid) + 1;
+    return { c, text: 'Grup ' + g.name + (tb.some(r => r.p) ? ' · ' + pos + '. sıra' : ' · ilk maç ' + (EURO_WEEKS.group[0] + 1) + '. haftada') };
   }
   return null;
 }
+
+// ---------------------------------------------------------------- BASIN VE MEDYA
+// Medya baskısı (0-100): sonuçlar, hedefin gerisinde kalma ve iddialı sözlerle artar; yüksek baskı moral ve yönetim güvenini aşındırır.
+// Basınla ilişki (0-100): toplantılara katılım ve üslup; baskının ne kadar hızlı biriktiğini belirler.
+const DERBIES = [['Galatasaray', 'Fenerbahçe'], ['Galatasaray', 'Beşiktaş'], ['Fenerbahçe', 'Beşiktaş'], ['Fenerbahçe', 'Trabzonspor'], ['Arsenal', 'Tottenham Hotspur'], ['Liverpool', 'Everton'], ['Liverpool', 'Manchester United'], ['Manchester City', 'Manchester United'], ['Arsenal', 'Chelsea'],
+  ['Real Madrid', 'FC Barcelona'], ['Real Madrid', 'Atlético de Madrid'], ['Sevilla FC', 'Real Betis'], ['Athletic Club', 'Real Sociedad'], ['Inter', 'AC Milan'], ['AS Roma', 'SS Lazio'], ['Juventus', 'Inter'], ['Borussia Dortmund', 'FC Schalke 04'], ['FC Bayern München', 'Borussia Dortmund'], ['Hamburger SV', 'SV Werder Bremen']];
+const PAPERS = ['Spor Manşet', 'Tribün Gazetesi', 'Gece Postası', 'Futbol Saati', 'Saha Kenarı'];
+function isDerby(a, b) { const x = G.teams[a].name, y = G.teams[b].name; return DERBIES.some(([p, q]) => (p === x && q === y) || (p === y && q === x)); }
+function mediaOf() { if (!G.media) G.media = { pressure: 30, rel: 60, heads: [], press: {}, promise: null, post: null, bold: null }; return G.media; }
+function headline(text) { const m = mediaOf(); m.heads.unshift({ s: G.season, w: G.week, paper: pick(PAPERS), text }); if (m.heads.length > 8) m.heads.length = 8; }
+function teamMorale(t, d, filter) { for (const id of t.players) { const p = G.players[id]; if (!filter || filter(p)) p.morale = clamp(p.morale + d, 5, 100); } }
+function fanAdd(t, d) { t.fans = clamp(fansOf(t) + d, 0, 100); }
+function pressAdd(d) { const m = mediaOf(); m.pressure = clamp(m.pressure + d, 0, 100); }
+function relAdd(d) { const m = mediaOf(); m.rel = clamp(m.rel + d, 0, 100); }
+function pressKey(f) { return G.season + ':' + G.week + ':' + f.h + '-' + f.a; }
+function last5(t) { const L = leagueOf(t.id); const f = L && L.table[t.id] ? L.table[t.id].form.slice(-5) : []; return { n: f.length, ppg: f.length ? f.reduce((s, x) => s + (x === 'G' ? 3 : x === 'B' ? 1 : 0), 0) / f.length : 1.4 }; }
+// Maç öncesi soruları (haftaya/maça göre sabitlenir)
+function pressConference() {
+  const f = userFixture(); if (!f) return null;
+  const m = mediaOf(); const key = pressKey(f);
+  if (m.press.key === key) return m.press;
+  const t = G.teams[G.userTeam]; const oppId = f.h === t.id ? f.a : f.h; const opp = G.teams[oppId];
+  const sU = teamStrength(t), sO = teamStrength(opp); const tot = x => x.def + x.mid + x.att + x.gk;
+  const ratio = tot(sU) / tot(sO) * (f.neutral ? 1 : f.h === t.id ? 1.04 : 0.96); const derby = isDerby(t.id, oppId);
+  const qs = [];
+  const frame = derby ? 'derby' : ratio > 1.08 ? 'fav' : ratio < 0.93 ? 'under' : 'even';
+  qs.push({ id: 'match', frame, opp: oppId, q: derby ? opp.name + ' derbisi öncesi taraftarlara mesajınız?' : frame === 'fav' ? 'Bu maçta açık favorisiniz. Kolay bir maç mı?' : frame === 'under' ? opp.name + ' kâğıt üzerinde daha güçlü. Şansınızı nasıl görüyorsunuz?' : opp.name + ' maçı için beklentiniz?',
+    opts: [{ k: 'confident', label: 'Üç puan bizim olacak', hint: 'Moral +, söz verirsiniz' }, { k: 'respect', label: 'Rakibe saygı duyuyoruz, zor maç', hint: 'Güvenli' }, { k: 'provoke', label: 'Rakip bizden korksun', hint: 'Moral ++, rakip de motive olur, baskı artar' }] });
+  const fm = last5(t);
+  if (fm.n >= 3 && fm.ppg <= 1.0) qs.push({ id: 'form', kind: 'bad', q: 'Son maçlarda işler iyi gitmiyor. Kriz var mı?',
+    opts: [{ k: 'backing', label: 'Oyuncularıma sonuna kadar güveniyorum', hint: 'Takım morali +' }, { k: 'demand', label: 'Herkes daha fazlasını vermeli', hint: 'Formsuzlara mesaj: karakterliler toparlanır, diğerleri bozulur' }, { k: 'blame', label: 'Sorumluluk bende', hint: 'Baskı −, yönetim dürüstlüğü takdir eder' }] });
+  else if (fm.n >= 3 && fm.ppg >= 2.2) qs.push({ id: 'form', kind: 'good', q: 'Harika bir seri yakaladınız. Hedefi büyütüyor musunuz?',
+    opts: [{ k: 'bold', label: 'Evet, hedefimiz zirve', hint: 'Moral +, taraftar +, baskı artar; sonuçlar gelmezse geri döner' }, { k: 'humble', label: 'Maç maç bakıyoruz', hint: 'Baskı −' }] });
+  // gündemdeki oyuncu
+  const sq = t.players.map(id => G.players[id]);
+  const out = sq.filter(p => p.wantsOut || p.complaint).sort((a, b) => valueOf(b) - valueOf(a))[0];
+  const hot = sq.filter(p => p.form >= 7.2 && p.ratings.length >= 3).sort((a, b) => b.form - a.form)[0];
+  const cold = sq.filter(p => p.form < 6.2 && p.ratings.length >= 3 && isKeyPlayer(p)).sort((a, b) => a.form - b.form)[0];
+  if (out) qs.push({ id: 'player', kind: 'out', pid: out.id, q: pname(out) + (out.wantsOut ? ' ayrılmak istiyor mu?' : ' süre almaktan memnun değil gibi. Ne diyeceksiniz?'),
+    opts: [{ k: 'keep', label: 'Satılık değil, burada kalacak', hint: 'Taraftar +, oyuncu −; sezon içinde satarsanız taraftar tepki gösterir' }, { k: 'open', label: 'Doğru teklif gelirse konuşuruz', hint: 'Oyuncu +, taraftar −' }, { k: 'nocomment', label: 'Yorum yok', hint: 'Basınla ilişki −' }] });
+  else if (hot) qs.push({ id: 'player', kind: 'hot', pid: hot.id, q: pname(hot) + ' son haftaların yıldızı. Onun için ne söylersiniz?',
+    opts: [{ k: 'praise', label: 'Dünya çapında bir oyuncu', hint: 'Oyuncu ++; genç ve soğukkanlı değilse rehavet riski' }, { k: 'calm', label: 'Ayakları yere bassın, daha iyisini yapabilir', hint: 'Oyuncu −, genç oyuncuda gelişim +' }, { k: 'team', label: 'Takımın başarısı', hint: 'Takım morali +' }] });
+  else if (cold) qs.push({ id: 'player', kind: 'cold', pid: cold.id, q: pname(cold) + ' formsuz. Kulübeye çekecek misiniz?',
+    opts: [{ k: 'back', label: 'Ona güvenim tam', hint: 'Oyuncu +' }, { k: 'warn', label: 'Forma garantisi kimsede yok', hint: 'Karakterliyse toparlanır, değilse moral −' }] });
+  m.press = { key, w: G.week, s: G.season, opp: oppId, derby, qs, ans: {}, done: false };
+  return m.press;
+}
+function pressAnswer(qid, k) {
+  const pc = pressConference(); if (!pc) return { ok: false, msg: 'Bu hafta maç yok.' };
+  if (pc.ans[qid]) return { ok: false, msg: 'Bu soruyu yanıtladınız.' };
+  const q = pc.qs.find(x => x.id === qid); if (!q || !q.opts.some(o => o.k === k)) return { ok: false, msg: '?' };
+  pc.ans[qid] = k; const t = G.teams[G.userTeam]; const m = mediaOf(); const opp = G.teams[pc.opp]; let msg = '';
+  if (Object.keys(pc.ans).length === 1) relAdd(2);
+  if (qid === 'match') {
+    const mult = pc.derby ? 1.5 : 1;
+    if (k === 'confident') { teamMorale(t, 3); m.promise = { key: pc.key, opp: pc.opp, stake: mult }; msg = 'Oyuncular özgüvenli mesajı sevdi (moral +3). Kazanırsanız taraftar coşacak; kaybederseniz sözünüz hatırlatılacak.'; }
+    else if (k === 'respect') { teamMorale(t, 1); m.promise = { key: pc.key, opp: pc.opp, stake: 0, humble: true }; msg = 'Dengeli bir açıklama. Sürpriz sonuç taraftarı sevindirir.'; }
+    else { teamMorale(t, 5); teamMorale(opp, 4); fanAdd(t, 3); pressAdd(4); relAdd(1); m.promise = { key: pc.key, opp: pc.opp, stake: 2 * mult }; headline(t.name + ' hocasından ' + opp.name + "'a gözdağı!"); msg = 'Manşetlik açıklama! Takımınız ateşlendi (moral +5) ama ' + opp.name + ' de motive oldu.'; }
+  } else if (qid === 'form') {
+    if (k === 'backing') { teamMorale(t, 4); msg = 'Oyuncular arkalarında olduğunuzu hissetti (moral +4).'; }
+    else if (k === 'demand') {
+      let up = 0, down = 0;
+      for (const id of t.players) { const p = G.players[id]; if (p.form >= 6.5) { p.morale = clamp(p.morale + 1, 5, 100); continue; }
+        if ((p.a.workrate + p.a.composure) / 2 >= 12.5) { p.morale = clamp(p.morale + 2, 5, 100); p.form = Math.min(8, p.form + 0.2); up++; } else { p.morale = clamp(p.morale - 6, 5, 100); down++; } }
+      msg = up + ' oyuncu mesajı aldı ve hırslandı, ' + down + ' oyuncu tepki gösterdi.';
+    } else { teamMorale(t, 3); pressAdd(-4); confAdd('med', 1, 'Basında sorumluluk aldı'); fanAdd(t, 1); msg = 'Sorumluluğu üstlendiniz: baskı azaldı, yönetim dürüstlüğü takdir etti.'; }
+    if (q.kind === 'good') { if (k === 'bold') { teamMorale(t, 3); fanAdd(t, 3); pressAdd(6); m.bold = { s: G.season, w: G.week }; headline(t.name + ' zirveye oynuyor!'); msg = 'İddialı mesaj! Taraftar heyecanlandı; artık beklenti yüksek.'; } else { pressAdd(-3); teamMorale(t, 1); msg = 'Ayaklar yere basıyor, baskı azaldı.'; } }
+  } else if (qid === 'player') {
+    const p = G.players[q.pid]; const nm = pname(p);
+    if (q.kind === 'out') {
+      if (k === 'keep') { p.morale = clamp(p.morale - (p.wantsOut ? 5 : 2), 5, 100); fanAdd(t, 2); p.pressKeep = G.season; msg = 'Taraftar mesajınızı alkışladı. ' + nm + ' ise memnun değil.'; }
+      else if (k === 'open') { p.morale = clamp(p.morale + 6, 5, 100); fanAdd(t, -2); msg = nm + ' kapının açık olmasından memnun; taraftar ise tedirgin.'; }
+      else { relAdd(-2); msg = 'Gazeteciler yanıttan memnun kalmadı.'; }
+    } else if (q.kind === 'hot') {
+      if (k === 'praise') { p.morale = clamp(p.morale + 6, 5, 100); if (p.age <= 22 && p.a.composure < 12) { p.form = Math.max(5, p.form - 0.2); msg = nm + ' göklere çıkarıldı (moral +6); genç oyuncuda rehavet riski var.'; } else msg = nm + ' övgüden çok memnun (moral +6).'; headline(nm + ' için "dünya çapında" yorumu'); }
+      else if (k === 'calm') { p.morale = clamp(p.morale - 2, 5, 100); if (p.age <= 23) { p.trA = (p.trA || 0) + 0.6; p.trN = (p.trN || 0) + 1; } msg = nm + ' mesajı aldı; ' + (p.age <= 23 ? 'gelişimine katkı sağlayabilir.' : 'biraz bozuldu.'); }
+      else { teamMorale(t, 1); msg = 'Takım ruhu vurgusu soyunma odasında karşılık buldu.'; }
+    } else {
+      if (k === 'back') { p.morale = clamp(p.morale + 6, 5, 100); msg = nm + ' güveninizi hissetti (moral +6).'; }
+      else if ((p.a.workrate + p.a.composure) / 2 >= 12.5) { p.morale = clamp(p.morale + 2, 5, 100); p.form = Math.min(8, p.form + 0.3); msg = nm + ' eleştiriden güç aldı.'; }
+      else { p.morale = clamp(p.morale - 8, 5, 100); msg = nm + ' açıklamanıza kırıldı (moral −8).'; }
+    }
+  }
+  if (Object.keys(pc.ans).length === pc.qs.length) pc.done = true;
+  return { ok: true, msg };
+}
+// Kullanıcının her maçından sonra: söz kontrolü, baskı, manşet, maç sonu sorusu
+function userResult(mt) {
+  G.lastUserMatch = summarizeMatch(mt);
+  const r = G.lastUserMatch; const me = r.h.id === G.userTeam ? r.h : r.a, op = me === r.h ? r.a : r.h;
+  const t = G.teams[G.userTeam]; const m = mediaOf();
+  let res = me.goals > op.goals ? 1 : me.goals < op.goals ? -1 : 0;
+  if (r.cup && r.cup.pen && r.cup.win) res = r.cup.win === G.userTeam ? 1 : -1;
+  const derby = isDerby(me.id, op.id); const big = t.rep >= 78;
+  const relK = 1.3 - m.rel / 200;
+  pressAdd((res < 0 ? 5 * (big ? 1.4 : 1) * (derby ? 1.5 : 1) : res > 0 ? -4 : 1) * (res < 0 ? relK : 1));
+  const pr = m.promise; m.promise = null;
+  if (pr && pr.opp === op.id) {
+    if (pr.humble) { if (res >= 0 && G.teams[op.id].rep > t.rep + 4) fanAdd(t, 2); }
+    else if (res > 0) { fanAdd(t, 2 * pr.stake); pressAdd(-3 * pr.stake); }
+    else { fanAdd(t, -3 * pr.stake); pressAdd(5 * pr.stake); headline(t.name + ' hocasının sözleri boşa çıktı'); }
+  }
+  // manşetler
+  const row = leagueOf(t.id).table[t.id]; const f = row ? row.form : [];
+  if (derby) headline(res > 0 ? 'Derbinin galibi ' + t.name + '!' : res < 0 ? t.name + ' derbide yıkıldı' : 'Derbide kazanan yok');
+  else if (res > 0 && me.goals - op.goals >= 3) headline(t.name + ' farka koştu: ' + me.goals + '-' + op.goals);
+  else if (res < 0 && f.length >= 3 && f.slice(-3).every(x => x === 'M')) { let n = 0; for (let i = f.length - 1; i >= 0 && f[i] === 'M'; i--) n++; headline(t.name + "'da kriz kapıda: üst üste " + n + ' yenilgi'); }
+  else if (r.cup && r.cup.euro && res > 0) headline(t.name + " Avrupa'da güldü");
+  // maç sonu sorusu
+  let post = null;
+  if (me.stats.rc > 0 && res <= 0) post = { kind: 'ref', q: 'Kırmızı kart maçı belirledi mi? Hakem hakkında ne düşünüyorsunuz?', opts: [{ k: 'ref', label: 'Hakem maçın önüne geçti', hint: 'Taraftar +, ceza riski' }, { k: 'self', label: 'Önce kendimize bakmalıyız', hint: 'Moral +, yönetim +' }, { k: 'nocomment', label: 'Yorum yok', hint: '' }] };
+  else if (res < 0) post = { kind: 'loss', q: 'Mağlubiyetin sebebi neydi?', opts: [{ k: 'self', label: 'Benim hatam, sorumluluk bende', hint: 'Baskı −, moral +' }, { k: 'players', label: 'Oyuncular gereğini yapmadı', hint: 'Baskı oyunculara geçer, moral −' }, { k: 'luck', label: 'Şanssızdık, oyunumuz iyiydi', hint: 'Basınla ilişki −' }] };
+  else if (res > 0 && (derby || me.goals - op.goals >= 3 || (r.cup && r.cup.win === G.userTeam))) post = { kind: 'win', q: 'Büyük galibiyet! Kime armağan ediyorsunuz?', opts: [{ k: 'fans', label: 'Taraftarımıza', hint: 'Taraftar +' }, { k: 'players', label: 'Oyuncularıma', hint: 'Moral +' }, { k: 'humble', label: 'Daha yolun başındayız', hint: 'Baskı −' }] };
+  m.post = post ? Object.assign(post, { s: G.season, w: G.week, opp: op.id }) : null;
+}
+function postAnswer(k) {
+  const m = mediaOf(); const p = m.post; if (!p) return { ok: false, msg: 'Soru yok.' };
+  const t = G.teams[G.userTeam]; m.post = null; relAdd(1);
+  if (p.kind === 'ref') {
+    if (k === 'ref') { fanAdd(t, 2); relAdd(-2); if (rnd() < 0.4) { const L = LEAGUES.find(l => l.id === t.league); const fine = roundMoney(60000 * ((L && L.money) || 1)); t.transferBudget -= fine; finAdd('fine', -fine); confAdd('med', -2, 'Hakem açıklamasına para cezası'); headline('Federasyondan ' + t.name + ' hocasına ceza'); return { ok: true, msg: 'Federasyon ' + fmtMoney(fine) + ' para cezası verdi; yönetim rahatsız.' }; } return { ok: true, msg: 'Taraftar arkanızda; bu sefer ceza çıkmadı.' }; }
+    if (k === 'self') { teamMorale(t, 2); confAdd('med', 0.5); return { ok: true, msg: 'Olgun açıklama: oyuncular ve yönetim memnun.' }; }
+    return { ok: true, msg: 'Kısa kestiniz.' };
+  }
+  if (p.kind === 'loss') {
+    if (k === 'self') { pressAdd(-4); teamMorale(t, 2); return { ok: true, msg: 'Yükü üstlendiniz; baskı azaldı.' }; }
+    if (k === 'players') { pressAdd(-2); teamMorale(t, -4); return { ok: true, msg: 'Soyunma odasında rahatsızlık var (moral −4).' }; }
+    relAdd(-3); return { ok: true, msg: 'Gazeteciler açıklamanızı inandırıcı bulmadı.' };
+  }
+  if (k === 'fans') { fanAdd(t, 3); return { ok: true, msg: 'Tribünler adınızı haykırıyor (taraftar +3).' }; }
+  if (k === 'players') { teamMorale(t, 3); return { ok: true, msg: 'Oyuncular jesti sevdi (moral +3).' }; }
+  pressAdd(-3); return { ok: true, msg: 'Mütevazı mesaj; beklenti dengelendi.' };
+}
+// Haftalık: baskının etkileri ve geri çekilmesi, toplantı kaçırma, iddialı söz kontrolü
+function mediaWeekly(w) {
+  const m = mediaOf(); const t = G.teams[G.userTeam]; if (!t) return;
+  const hadMatch = G.lastUserMatch && G.lastUserMatch.season === G.season && G.lastUserMatch.week === w + 1;
+  if (hadMatch && (!m.press || m.press.w !== w || m.press.s !== G.season || !Object.keys(m.press.ans).length)) relAdd(-1.5);
+  if (m.post && (m.post.w !== w || m.post.s !== G.season)) m.post = null;
+  const b = board(); const L = leagueOf(t.id); const pos = sortedTable(L).findIndex(r => r.id === t.id) + 1;
+  if (w >= 6 && pos > b.pos) pressAdd(1 * (1.3 - m.rel / 200));
+  if (m.bold && m.bold.s === G.season && pos > 3 && w >= 8) pressAdd(0.8);
+  m.pressure = clamp(m.pressure + (30 - m.pressure) * 0.06, 0, 100);
+  if (m.pressure >= 70) { teamMorale(t, -1, p => p.a.composure < 12); confAdd('med', -0.2, w % 4 === 0 ? 'Medya baskısı' : null); }
+  m.rel = clamp(m.rel + (60 - m.rel) * 0.03, 0, 100);
+}
+function mediaLabel(v) { return v >= 75 ? 'Çok yüksek' : v >= 55 ? 'Yüksek' : v >= 35 ? 'Normal' : 'Düşük'; }
 
 // ---------------------------------------------------------------- BÜTÇE AKTARIMI
 // Haftalık maaş bütçesi kalıcıdır, transfer bütçesi tek seferliktir; bu yüzden oranlar asimetrik (gidip gelerek para üretilemez).
@@ -2534,7 +2684,7 @@ Object.assign(CM, {
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
   Match, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
-  offerContract, sellToOffer, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
+  offerContract, sellToOffer, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
   willingToJoin, preEligible, settlePreContracts, aiPreContracts, swapWorth, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
   CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,
@@ -2703,7 +2853,7 @@ SCREENS.hub = () => {
   }
   else { const cupWk = CM.weekTies(g.week).length > 0; const lbl = g.week === 0 ? 'Sezon açılışı' : cupWk ? 'Kupa haftası' : 'Milli ara';
     next = `<div class="card"><div class="row"><h2 class="grow">${g.week + 1}. hafta · ${lbl}</h2><span class="tag ${wn ? 'good' : ''}">${wn ? 'Transfer açık' : 'Transfer kapalı'}</span></div>
-      <p class="mut small" style="margin:0 0 10px">${g.week === 0 ? 'Hazırlık haftası: kadronuzu ve transferlerinizi planlayın. Lig gelecek hafta başlıyor.' + (cupWk ? ' Bu hafta Türkiye Süper Kupası oynanıyor.' : '') : cupWk ? 'Bu hafta kupa maçları oynanıyor; takımınızın maçı yok.' : 'Bu hafta liginizde maç yok. Diğer ligler oynamaya devam ediyor.'}</p>
+      <p class="mut small" style="margin:0 0 10px">${g.week === 0 ? 'Hazırlık haftası: kadronuzu ve transferlerinizi planlayın. Lig gelecek hafta başlıyor.' + (cupWk && t.league === 'TUR' ? ' Bu hafta Türkiye Süper Kupası oynanıyor.' : '') : cupWk ? 'Bu hafta kupa maçları oynanıyor; takımınızın maçı yok.' : 'Bu hafta liginizde maç yok. Diğer ligler oynamaya devam ediyor.'}</p>
       <button class="btn pri block" data-act="skipweek">Haftayı geç</button></div>`; }
   const offers = g.inbox.filter(m => m.type === 'offer' || m.type === 'loan');
   const b = CM.board(); const onTrack = pos <= b.pos;
@@ -2721,6 +2871,7 @@ SCREENS.hub = () => {
     ${boardCard}
     ${t.sponsorOffers && !t.sponsor ? `<div class="msg warn small"><b>Forma sponsoru seçin.</b> 3 teklif masada; 2. haftaya kadar seçmezseniz garantili teklif otomatik imzalanır. <button class="btn sm pri" data-act="go" data-s="finance" style="margin-top:6px">Teklifleri gör</button></div>` : ''}
     ${next}
+    ${mediaCard()}
     ${offers.length ? `<h2>Gelen teklifler</h2><div class="list">${offers.map(o => { const p = g.players[o.pid]; return `<div class="li" style="cursor:default;flex-wrap:wrap">${crest(team(o.from), 28)}<div class="grow small">${esc(o.text)}<div class="mut">Piyasa değeri ${M(CM.valueOf(p))}</div></div><div class="row"><button class="btn sm pri" data-act="offer" data-id="${o.id}" data-y="1">Kabul</button><button class="btn sm" data-act="offer" data-id="${o.id}" data-y="0">Ret</button></div></div>`; }).join('')}</div>` : ''}
     <div class="btns"><button class="btn" data-act="go" data-s="fixtures">Fikstür</button><button class="btn" data-act="go" data-s="table">Puan tablosu</button></div>
     <h2>Haberler</h2><div class="card news">${g.news.slice(0, 10).map(n => `<div><span class="tiny mut">${CM.seasonLabel(n.s)} · ${n.w}. hf</span><br>${esc(n.text)}</div>`).join('') || '<span class="mut">Henüz haber yok.</span>'}</div>
@@ -3122,6 +3273,7 @@ SCREENS.prematch = () => {
     <div class="card"><div class="score"><div class="tm">${crest(H, 52)}<span>${esc(H.name)}</span><span class="tiny mut">${H.formation} · ${CM.MENTALITY[H.mentality].name}</span></div><div class="sc" style="font-size:28px">VS</div><div class="tm">${crest(A, 52)}<span>${esc(A.name)}</span><span class="tiny mut">${A.formation} · ${CM.MENTALITY[A.mentality].name}</span></div></div>
       <div class="row small mut" style="justify-content:space-between"><span>${tpos(H.id)}</span><span>${tpos(A.id)}</span></div></div>
     <div class="card">${cmp('Savunma', sH.def, sA.def)}${cmp('Orta saha', sH.mid, sA.mid)}${cmp('Hücum', sH.att, sA.att)}${cmp('Kaleci', sH.gk, sA.gk)}</div>
+    ${(() => { const pc = CM.pressConference(); if (!pc) return ''; const n = Object.keys(pc.ans).length; return `<button class="li card" data-act="go" data-s="press" style="width:100%"><div class="grow"><b>🎙 Basın toplantısı</b>${pc.derby ? ' <span class="tag bad">Derbi</span>' : ''}<div class="small mut">${n ? n + '/' + pc.qs.length + ' soru yanıtlandı' : pc.qs.length + ' soru bekliyor · katılmazsanız basınla ilişki zayıflar'}</div></div><span class="mut">›</span></button>`; })()}
     ${euroNote}${issues.length ? `<div class="msg bad small"><b>Kadronuzda sorun var:</b><br>${issues.map(esc).join('<br>')}<br><button class="btn sm" style="margin-top:8px" data-act="autosel">Otomatik düzelt</button></div>` : ''}
     ${out.length ? `<div class="msg small"><b>${esc(opp.name)} eksikleri:</b> ${out.map(p => esc(CM.sname(p))).join(', ')}</div>` : ''}
     <div class="btns"><button class="btn" data-act="go" data-s="tactics">Taktik / kadro</button><button class="btn" data-act="quick">Hızlı sonuç</button></div>
@@ -3184,6 +3336,17 @@ function liveSubModal() {
     <div class="list">${bench.map(p => { const outMP = act.find(x => x.p.id === S.subOut); const v = outMP ? Math.round(CM.slotRating(p, outMP.pos)) : CM.ability(p); return `<button class="li" data-act="subin" data-p="${p.id}" ${S.subOut && s.subs < 3 ? '' : 'disabled style="opacity:.5"'}>${posTag(p.pos)}<div class="grow ell">${esc(CM.pname(p))}</div><span class="ab ${abCls(v)}">${v}</span></button>`; }).join('') || '<div class="li mut">Yedek kalmadı.</div>'}</div>`);
 }
 
+// Basın toplantısı
+SCREENS.press = () => {
+  const pc = CM.pressConference(); if (!pc) return { title: 'Basın toplantısı', html: '<div class="card mut">Bu hafta maç yok.</div>' };
+  const m = CM.mediaOf(); S.pressMsg = S.pressMsg || {};
+  if (S.pressMsg.key !== pc.key) S.pressMsg = { key: pc.key };
+  return { title: 'Basın toplantısı', sub: esc(team(pc.opp).name) + ' maçı öncesi', html: `
+    <div class="card small"><div class="row"><span class="grow">Medya baskısı</span><b>${CM.mediaLabel(m.pressure)}</b></div>${pressMeter(m.pressure)}<p class="tiny mut" style="margin:6px 0 0">Cevaplarınız takım morali, oyuncular, taraftar ve medya baskısını etkiler. İddialı sözler sonuçla birlikte değerlendirilir.</p></div>
+    ${pc.qs.map(q => pressQ(q, pc.ans[q.id], 'pressans', S.pressMsg)).join('')}
+    <button class="btn pri block" data-act="back">${pc.done ? 'Toplantıyı bitir' : 'Maç öncesine dön'}</button>` };
+};
+
 // 13. Maç sonucu
 SCREENS.result = () => {
   const g = G(); const r = g.lastUserMatch; if (!r) return { title: 'Sonuç', html: '' };
@@ -3203,6 +3366,7 @@ SCREENS.result = () => {
       ${cupLine}
       <div class="row small" style="align-items:flex-start"><div class="grow">${sc('h')}</div><div class="grow" style="text-align:right">${sc('a')}</div></div>
       ${r.motm ? `<div class="small mut" style="text-align:center">Maçın oyuncusu: <b class="acc">${esc(r.motm.name)}</b> (${r.motm.rating.toFixed(1)})</div>` : ''}</div>
+    ${(() => { const m = CM.mediaOf(); if (m.post) return '<h2>🎙 Maç sonu</h2>' + pressQ(m.post, null, 'postans'); return S.postMsg ? `<div class="msg small">🎙 ${esc(S.postMsg)}</div>` : ''; })()}
     ${r.tl ? `<h2>Maçın akışı</h2><div class="card">${momentumSVG(r.tl, r.marks, r.h.id === g.userTeam ? 'h' : 'a')}</div>` : ''}
     <div class="card">${st('Topla oynama', hs.possPct, as.possPct, true)}${hs.xg != null ? st('Gol beklentisi (xG)', +hs.xg.toFixed(2), +as.xg.toFixed(2)) : ''}${st('Şut', hs.shots, as.shots)}${st('İsabetli şut', hs.sot, as.sot)}${st('Korner', hs.corners, as.corners)}${hs.att != null ? st('Atak', hs.att, as.att) + st('Top kapma (pres)', hs.rec, as.rec) : ''}${st('Faul', hs.fouls, as.fouls)}${st('Sarı kart', hs.yc, as.yc)}${st('Kırmızı kart', hs.rc, as.rc)}</div>
     ${hs.zL != null ? (() => { const z = me === r.h ? hs : as; const zt = z.zL + z.zC + z.zR || 1; return `<div class="card small"><div class="mut">Atak yönümüz</div><div class="zones"><div style="flex:${z.zL || 0.1}">Sol %${Math.round(z.zL / zt * 100)}</div><div style="flex:${z.zC || 0.1}">Orta %${Math.round(z.zC / zt * 100)}</div><div style="flex:${z.zR || 0.1}">Sağ %${Math.round(z.zR / zt * 100)}</div></div></div>`; })() : ''}
@@ -3241,6 +3405,17 @@ SCREENS.cup = () => {
   return { title: 'Kupalar', sub: CM.seasonLabel(g.season), html: html || '<div class="card mut">Bu sezon kupa yok.</div>' };
 };
 
+function pressMeter(v) { const c = v >= 70 ? 'bad' : v >= 50 ? 'warn' : 'good'; return `<span class="bar" style="display:block;margin-top:3px"><i style="width:${Math.round(v)}%;background:var(--${c})"></i></span>`; }
+function mediaCard() {
+  const m = CM.mediaOf(); const heads = m.heads.slice(0, 3);
+  return `<h2>Medya</h2><div class="card"><div class="row small"><span class="grow">Medya baskısı</span><b class="${m.pressure >= 70 ? 'bad' : m.pressure >= 50 ? 'warn' : 'good'}">${CM.mediaLabel(m.pressure)}</b></div>${pressMeter(m.pressure)}
+    <div class="row small" style="margin-top:6px"><span class="grow">Basınla ilişki</span><b class="${confCls(m.rel)}">${Math.round(m.rel)}</b></div>${meter(m.rel)}
+    ${heads.length ? `<div class="news" style="margin-top:8px">${heads.map(h => `<div><span class="tiny mut">${esc(h.paper)} · ${h.w + 1}. hf</span><br><b>${esc(h.text)}</b></div>`).join('')}</div>` : '<p class="tiny mut" style="margin:8px 0 0">Maç öncesi basın toplantıları moral, taraftar ve medya baskısını etkiler. Katılmadığınız her maç basınla ilişkiyi zayıflatır.</p>'}</div>`;
+}
+function pressQ(q, ans, act, msgs) {
+  return `<div class="card"><div class="small"><b>${esc(q.q)}</b></div>${ans ? `<div class="msg small" style="margin:8px 0 0">↳ “${esc(q.opts.find(o => o.k === ans).label)}”${msgs && msgs[q.id] ? '<br><span class="mut">' + esc(msgs[q.id]) + '</span>' : ''}</div>`
+    : `<div class="list" style="margin-top:8px">${q.opts.map(o => `<button class="li" data-act="${act}" data-q="${q.id || ''}" data-k="${o.k}"><div class="grow"><div>“${esc(o.label)}”</div>${o.hint ? `<div class="tiny mut">${esc(o.hint)}</div>` : ''}</div><span class="mut">›</span></button>`).join('')}</div>`}</div>`;
+}
 function confCls(v) { return v >= 60 ? 'good' : v >= 35 ? 'warn' : 'bad'; }
 function meter(v) { return `<span class="bar" style="display:block;margin-top:3px"><i style="width:${Math.round(v)}%;background:var(--${confCls(v) === 'good' ? 'good' : confCls(v) === 'warn' ? 'warn' : 'bad'})"></i></span>`; }
 function finTable(f, title) {
@@ -3250,7 +3425,7 @@ function finTable(f, title) {
   return `<h2>${title}</h2><div class="card"><div class="list">
     ${r('Maç günü geliri' + (f.games ? ' <span class="mut tiny">(ort. ' + Math.round(f.att / f.games).toLocaleString('tr-TR') + ' seyirci)</span>' : ''), f.gate || 0)}${r('Sponsorluk', f.sponsor || 0)}${f.tv ? r('Yayın ve ticari gelir', f.tv) : ''}${f.euro ? r('Avrupa kupaları (UEFA ödülleri)', f.euro) : ''}${f.bonus ? r('Sponsor primleri', f.bonus) : ''}${f.prize ? r('Ödül / yönetim desteği', f.prize) : ''}
     ${f.wages ? r('Maaşlar', f.wages) : ''}${r('Tesis ve stadyum giderleri', f.upkeep || 0)}${inc > 0 && f.wages ? `<div class="li tiny mut" style="cursor:default"><span class="grow">Maaş / gelir oranı</span><b class="${-f.wages / inc > 0.7 ? 'bad' : ''}">%${Math.round(-f.wages / inc * 100)}</b></div>` : ''}${r('<b>Faaliyet sonucu</b>', op, op >= 0 ? 'good' : 'bad')}
-    ${f.tIn ? r('Oyuncu satışları', f.tIn) : ''}${f.tOut ? r('Oyuncu alımları (peşin)', f.tOut) : ''}${f.invest ? r('Tesis yatırımları', f.invest) : ''}</div></div>`;
+    ${f.tIn ? r('Oyuncu satışları', f.tIn) : ''}${f.tOut ? r('Oyuncu alımları (peşin)', f.tOut) : ''}${f.invest ? r('Tesis yatırımları', f.invest) : ''}${f.fine ? r('Para cezaları', f.fine) : ''}</div></div>`;
 }
 // Bütçe aktarımı
 SCREENS.finance = () => {
@@ -3294,7 +3469,7 @@ SCREENS.board = () => {
     <div class="card"><div class="row"><div class="grow"><div class="small mut">Yönetimin güveni</div><div class="big ${confCls(conf)}">${Math.round(conf)}</div></div><div style="text-align:right"><div class="small mut">Hedef</div><b>${b.target}</b><div class="small">en kötü ${b.pos}. · şu an ${pos}.</div></div></div>${meter(conf)}
       <p class="small mut" style="margin:8px 0 0">${conf >= 75 ? 'Yönetim size tam güveniyor. Sezon sonunda güven primi (ek bütçe) verilecek.' : conf >= 50 ? 'Yönetim çalışmalarınızdan memnun.' : conf >= 25 ? 'Yönetim gidişattan tedirgin.' : '<b class="bad">Yönetim sabrını yitirmek üzere: sezon sonunda güven 25 altında kalırsa görevinize son verilir.</b>'}</p></div>
     <h2>Bu sezon güvene etkiler</h2>
-    <div class="card"><div class="kv">${part('Sonuçlar ve hedef', c.res || 0)}${part('Finansal yönetim', c.fin || 0)}${part('Taraftar', c.fan || 0)}${part('Kupalar', c.cup || 0)}</div>
+    <div class="card"><div class="kv">${part('Sonuçlar ve hedef', c.res || 0)}${part('Finansal yönetim', c.fin || 0)}${part('Taraftar', c.fan || 0)}${part('Kupalar', c.cup || 0)}${c.med ? part('Medya', c.med) : ''}</div>
       <p class="tiny mut" style="margin:8px 0 0">8. haftadan itibaren hedefin önündeyseniz güven her hafta artar, gerisindeyseniz sıra farkına göre azalır. Bütçeyi eksiye düşürmek ve maaş bütçesini aşmak güveni düşürür. Sezon sonunda hedefi tutturmak +15, tutturamamak −12 ile −30 arası etki eder.</p></div>
     ${(b.log || []).length ? `<div class="card news">${b.log.map(x => `<div><span class="tiny mut">${CM.seasonLabel(x.s)} · ${x.w}. hf</span> <b class="${x.v >= 0 ? 'good' : 'bad'}">${x.v >= 0 ? '+' : ''}${x.v}</b> ${esc(x.why)}</div>`).join('')}</div>` : ''}
     <h2>Talepler</h2>
@@ -3356,6 +3531,8 @@ SCREENS.load = () => {
 
 // ============================================================ AKSİYONLAR
 const ACT = {
+  pressans: d => { const r = CM.pressAnswer(d.q, d.k); if (r.ok) { S.pressMsg[d.q] = r.msg; autosave(); } else toast(r.msg); render(); },
+  postans: d => { const r = CM.postAnswer(d.k); S.postMsg = r.msg; autosave(); render(); },
   back, close: closeModal,
   go: d => go(d.s),
   tab: d => { S.stack = []; S.screen = d.k; S.params = {}; render(); window.scrollTo(0, 0); },
@@ -3512,6 +3689,7 @@ function afterLoad() {
 }
 function finishWeek(m) {
   stopTimer();
+  S.postMsg = null;
   CM.playWeek(m);
   autosave(); S.fxWeek = null;
   go('result', {}, { reset: true, force: true });

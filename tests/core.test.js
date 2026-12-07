@@ -452,4 +452,21 @@ t('Avrupa kupaları: 2×16 takım, grup + iki ayaklı eleme + final, hafta içi 
   assert.strictEqual(gE.euro.length, 2); assert(!gE.euro[0].groups[0].ties[0].hg && gE.euro[0].groups[0].ties[0].hg !== 0);
   const tur = s.leagues.find(l => l.id === 'TUR'); assert(gE.euro[0].teams.includes(tur.table[0].id), 'yeni sezon: TUR şampiyonu ŞL');
 });
+t('basın toplantısı: sorular, cevap etkileri, söz kontrolü, maç sonu sorusu, medya baskısı', () => {
+  const gP = CM.newGame('P', 7); const L = gP.leagues.find(l => l.id === 'TUR'); CM.setUserTeam(L.teams.find(id => gP.teams[id].name === 'Galatasaray'));
+  const u = gP.teams[gP.userTeam];
+  while (!CM.userFixture() || CM.userFixture().euro || CM.userFixture().cup) CM.playWeek(null);
+  const pc = CM.pressConference(); assert(pc && pc.qs.length >= 1 && pc.qs[0].id === 'match'); assert.strictEqual(CM.pressConference(), pc, 'aynı maç için sabit');
+  const mor = () => u.players.reduce((s, id) => s + gP.players[id].morale, 0) / u.players.length;
+  const m0 = mor(), f0 = CM.fansOf(u), opp = gP.teams[pc.opp]; const om0 = opp.players.reduce((s, id) => s + gP.players[id].morale, 0);
+  const r = CM.pressAnswer('match', 'provoke'); assert(r.ok, r.msg); assert(mor() > m0 + 3, 'moral'); assert(CM.fansOf(u) > f0); assert(opp.players.reduce((s, id) => s + gP.players[id].morale, 0) > om0, 'rakip motive');
+  assert(!CM.pressAnswer('match', 'respect').ok, 'ikinci cevap'); assert(gP.media.promise && gP.media.promise.stake >= 2);
+  const um = CM.prepareUserMatch(); while (!um.done) um.step(); CM.playWeek(um);
+  assert.strictEqual(gP.media.promise, null, 'söz değerlendirildi');
+  // derbi tanıma ve maç sonu sorusu
+  assert(CM.isDerby(u.id, L.teams.find(id => gP.teams[id].name === 'Fenerbahçe')));
+  const p0 = gP.media.pressure; gP.media.post = { kind: 'loss', q: '?', opts: [{ k: 'self' }], s: gP.season, w: gP.week }; assert(CM.postAnswer('self').ok); assert(gP.media.pressure < p0 && !gP.media.post);
+  // yüksek baskı yönetimi aşındırır, zamanla geri çekilir
+  gP.media.pressure = 90; const c0 = CM.board().conf; CM.playWeek(null); assert(gP.media.pressure < 90); assert(CM.board().conf < c0 + 1.5);
+});
 process.exit(fails ? 1 : 0);
