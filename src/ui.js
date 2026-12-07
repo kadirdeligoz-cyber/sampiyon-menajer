@@ -257,12 +257,12 @@ function slotCoords(slots) {
   return out;
 }
 function pitchHTML(t, act) {
-  const slots = CM.FORMATIONS[t.formation].slots; const xy = slotCoords(slots);
+  const slots = CM.FORMATIONS[t.formation].slots; const xy = slotCoords(slots); const rk = act === 'slot' ? CM.teamRoles(t) : null;
   return `<div class="pitch"><div class="box t"></div><div class="box b"></div>${slots.map((s, i) => {
     const p = G().players[t.lineup[i]]; const [x, y] = xy[i];
     if (!p || p.team !== t.id) return `<button class="slot" style="left:${x}%;top:${y}%" data-act="${act}" data-i="${i}"><span class="dot empty">+</span><span class="ps">${CM.POS_TR[s]}</span></button>`;
     const fam = CM.familiarity(p.pos, s); const v = Math.round(CM.slotRating(p, s)); const bad = !CM.available(p);
-    return `<button class="slot" style="left:${x}%;top:${y}%" data-act="${act}" data-i="${i}"><span class="dot ${bad || fam < .8 ? 'mis' : fam === 1 ? 'ok' : ''}">${v}</span><span class="nm">${esc(p.last)}${bad ? ' ⚠' : ''}</span><span class="ps">${CM.POS_TR[s]}${fam < 1 ? ' · ' + CM.POS_TR[p.pos] : ''}</span></button>`;
+    return `<button class="slot" style="left:${x}%;top:${y}%" data-act="${act}" data-i="${i}"><span class="dot ${bad || fam < .8 ? 'mis' : fam === 1 ? 'ok' : ''}">${v}</span><span class="nm">${esc(p.last)}${bad ? ' ⚠' : ''}</span><span class="ps">${CM.POS_TR[s]}${fam < 1 ? ' · ' + CM.POS_TR[p.pos] : ''}</span>${rk ? `<span class="rl">${esc(CM.roleOf(s, rk[i]).name)}</span>` : ''}</button>`;
   }).join('')}</div>`;
 }
 function strengthBars(st) {
@@ -277,18 +277,73 @@ SCREENS.tactics = () => {
     <div class="chips">${Object.entries(CM.MENTALITY).map(([k, m]) => `<button class="chip ${k === t.mentality ? 'on' : ''}" data-act="ment" data-m="${k}">${m.name}</button>`).join('')}</div>
     ${issues.length ? `<div class="msg bad small">${issues.map(esc).join('<br>')}</div>` : ''}
     ${pitchHTML(t, 'slot')}
-    <p class="tiny mut" style="margin:0">Daire içindeki sayı oyuncunun o mevkideki etkin gücüdür. Yeşil çerçeve doğal mevki, kırmızı çerçeve yabancı mevki ya da oynayamaz durumdadır. Mevkiye dokunup oyuncu değiştirin.</p>
+    <h2>Takım talimatları</h2>
+    <div class="card">${instrHTML(CM.insOf(t), 'instr')}</div>
+    <h2>Taktik profili</h2>
+    <div class="card">${profileHTML(CM.tacticProfile(t))}<p class="tiny mut" style="margin:6px 0 0">Talimatlar ve rollerin beklenen etkisi (dengeli taktiğe göre). Yeşil lehinize, kırmızı bedel. Gerçek etki rakibe ve oyuncuların niteliklerine bağlıdır.</p></div>
+    <p class="tiny mut" style="margin:0">Daire içindeki sayı oyuncunun o mevkideki etkin gücüdür. Yeşil çerçeve doğal mevki, kırmızı çerçeve yabancı mevki ya da oynayamaz durumdadır. Mevkiye dokunup oyuncu veya rol değiştirin.</p>
     <div class="card">${strengthBars(CM.teamStrength(t))}</div>
     <h2>Yedekler (${t.bench.length}/5)</h2>
     <div class="list">${t.bench.map(id => { const p = G().players[id]; return `<button class="li" data-act="benchrm" data-p="${id}">${posTag(p.pos)}<div class="grow ell">${esc(CM.pname(p))}</div>${ab(CM.ability(p))}<span class="mut">✕</span></button>`; }).join('')}
       ${t.bench.length < 5 ? '<button class="li" data-act="benchadd"><span class="pos">+</span><div class="grow mut">Yedek ekle</div></button>' : ''}</div>
     <div class="btns"><button class="btn" data-act="autosel">Otomatik kadro</button><button class="btn pri" data-act="go" data-s="prematch">Maç öncesi</button></div>` };
 };
+// Taktik talimatları ve profil
+function instrHTML(ins, act) {
+  return CM.INSTR_KEYS.map(k => { const I = CM.INSTR[k]; const v = ins[k] || 0;
+    return `<div class="instr"><div class="row small"><b class="grow">${I.name}</b><span class="seg">${I.opts.map((o, j) => `<button class="${v === j - 1 ? 'on' : ''}" data-act="${act}" data-k="${k}" data-v="${j - 1}">${o}</button>`).join('')}</span></div><div class="tiny mut">${I.desc[v + 1]}</div></div>`; }).join('');
+}
+function profileHTML(pr) {
+  const rows = [['poss', 'Topa sahip olma'], ['attacks', 'Atak sayısı'], ['quality', 'Pozisyon kalitesi'], ['wide', 'Kanat kullanımı'], ['fatigue', 'Yorgunluk'], ['risk', 'Savunma riski']];
+  return rows.map(([k, l]) => { const v = pr[k]; const neg = k === 'fatigue' || k === 'risk';
+    const cls = Math.abs(v) < 0.08 ? '' : (v > 0) !== neg ? 'up' : 'dn';
+    return `<div class="prow"><span class="l">${l}</span><span class="pb"><i class="${cls}" style="${v >= 0 ? 'left:50%' : 'right:50%'};width:${Math.abs(v) * 50}%"></i></span><span class="tiny ${cls === 'up' ? 'good' : cls === 'dn' ? 'bad' : 'mut'}">${Math.abs(v) < 0.08 ? '—' : v > 0 ? '↑' : '↓'}</span></div>`; }).join('');
+}
+// Momentum: 5 dakikalık dilimlerde topa sahip olma ve xG; taktik/değişiklik/gol işaretleri
+function momentumSVG(tl, marks, userSide) {
+  const W = 340, H = 96, n = 18, bw = W / n; let bars = '';
+  for (let i = 0; i < n; i++) {
+    const b = tl[i] || [0, 0, 0, 0]; const tot = b[0] + b[1];
+    if (!tot) continue;
+    const dom = (b[0] - b[1]) / tot; const xg = b[2] - b[3];
+    const v = clamp01(dom * 0.6 + clampS(xg) * 0.4);
+    const h = Math.abs(v) * (H / 2 - 6); const up = v >= 0;
+    bars += `<rect x="${i * bw + 1.5}" y="${up ? H / 2 - h : H / 2}" width="${bw - 3}" height="${Math.max(1, h)}" rx="2" fill="var(--${up ? 'acc' : 'info'})" opacity="${0.45 + Math.min(0.55, Math.abs(b[2] + b[3]) * 1.5)}"><title>${i * 5}-${i * 5 + 5}': top %${Math.round(b[0] / tot * 100)}-%${Math.round(b[1] / tot * 100)}, xG ${b[2].toFixed(2)}-${b[3].toFixed(2)}</title></rect>`;
+  }
+  const mx = (mk) => { const m = parseInt(mk.min, 10) || 0; const mm = mk.half === 2 ? Math.max(45, m) : Math.min(45, m); return mm / 90 * W; };
+  const mk = (marks || []).map(m => { const x = mx(m); const c = m.type === 'goal' ? 'var(--good)' : m.type === 'tac' ? 'var(--warn)' : 'var(--fg)';
+    return m.type === 'goal' ? `<circle cx="${x}" cy="${m.side === 'h' ? 6 : H - 6}" r="3.5" fill="${c}"><title>${m.min}' Gol: ${m.text}</title></circle>`
+      : `<line x1="${x}" x2="${x}" y1="2" y2="${H - 2}" stroke="${c}" stroke-width="${m.type === 'tac' ? 2 : 1}" stroke-dasharray="${m.type === 'tac' ? '0' : '3 3'}" opacity=".8"><title>${m.min}' ${m.type === 'tac' ? 'Taktik: ' : 'Değişiklik: '}${m.text}</title></line>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="mom" role="img" aria-label="Maç momentumu"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--line)"/><line x1="${W / 2}" x2="${W / 2}" y1="0" y2="${H}" stroke="var(--line)" stroke-dasharray="2 3"/>${bars}${mk}</svg>
+    <div class="row tiny mut" style="justify-content:space-between"><span>0'</span><span>▲ ${userSide === 'h' ? 'Biz' : 'Ev sahibi'} · ▼ ${userSide === 'a' ? 'Biz' : 'Deplasman'} · <span style="color:var(--warn)">│</span> taktik · ┆ değişiklik · ● gol</span><span>90'</span></div>`;
+}
+function clamp01(v) { return Math.max(-1, Math.min(1, v)); }
+function clampS(x) { return Math.max(-1, Math.min(1, x / 0.6)); }
+// Taktik değişikliklerinin etkisi: değişiklik öncesi ve sonrası dakika başı değerler
+function tacImpact(r, userSide) {
+  const tac = (r.marks || []).filter(m => m.type === 'tac' && m.side === userSide); if (!tac.length) return '';
+  const minOf = m => { const v = parseInt(m.min, 10) || 0; return m.half === 2 ? Math.max(45, v) : Math.min(45, v); };
+  const pts = [{ min: 0, snap: { h: { poss: 0, xg: 0, shots: 0, att: 0 }, a: { poss: 0, xg: 0, shots: 0, att: 0 } } }].concat(tac.map(m => ({ min: minOf(m), snap: m.snap, text: m.text }))).concat([{ min: 93, snap: r.end }]);
+  const o = userSide === 'h' ? 'a' : 'h';
+  const per = (a, b) => { const d = Math.max(1, b.min - a.min); const tp = (b.snap[userSide].poss - a.snap[userSide].poss) + (b.snap[o].poss - a.snap[o].poss) || 1;
+    return { poss: Math.round((b.snap[userSide].poss - a.snap[userSide].poss) / tp * 100), xg: (b.snap[userSide].xg - a.snap[userSide].xg) / d * 90, xga: (b.snap[o].xg - a.snap[o].xg) / d * 90, sh: (b.snap[userSide].shots - a.snap[userSide].shots) / d * 90 }; };
+  let rows = '';
+  for (let i = 1; i < pts.length - 1; i++) {
+    const before = per(pts[i - 1], pts[i]), after = per(pts[i], pts[i + 1]);
+    const d = (x, y, inv) => { const df = y - x; const c = Math.abs(df) < 0.05 * Math.max(1, Math.abs(x)) ? 'mut' : (df > 0) !== !!inv ? 'good' : 'bad'; return `<b class="${c}">${typeof x === 'number' && x % 1 ? x.toFixed(2) : x} → ${typeof y === 'number' && y % 1 ? y.toFixed(2) : y}</b>`; };
+    rows += `<div class="card small"><div><span class="tag warn">${tac[i - 1].min}'</span> ${esc(pts[i].text)}</div>
+      <div class="kv" style="margin-top:6px"><div><span>Topa sahip olma %</span>${d(before.poss, after.poss)}</div><div><span>xG (90 dk ölçeğinde)</span>${d(+before.xg.toFixed(2), +after.xg.toFixed(2))}</div><div><span>Rakip xG (90 dk)</span>${d(+before.xga.toFixed(2), +after.xga.toFixed(2), true)}</div><div><span>Şut (90 dk)</span>${d(Math.round(before.sh), Math.round(after.sh))}</div></div></div>`;
+  }
+  return `<h2>Taktik değişikliklerinin etkisi</h2><p class="tiny mut" style="margin:0 0 6px">Değişiklikten önceki ve sonraki dönemin 90 dakikaya ölçeklenmiş değerleri. Kısa dönemlerde şans payı yüksektir.</p>${rows}`;
+}
 function slotPicker(i) {
   const t = userTeam(); const slot = CM.FORMATIONS[t.formation].slots[i];
   const cur = t.lineup[i];
   const ps = t.players.map(id => G().players[id]).sort((a, b) => CM.slotRating(b, slot) - CM.slotRating(a, slot));
-  openModal(`<div class="hd"><h3 class="grow">${CM.POS_TR[slot]} mevkii için oyuncu</h3><button class="iconbtn" data-act="close" aria-label="Kapat">✕</button></div>
+  const rk = CM.teamRoles(t)[i]; const curP = G().players[cur]; const roles = CM.rolesFor(slot);
+  openModal(`<div class="hd"><h3 class="grow">${CM.POS_TR[slot]} mevkii</h3><button class="iconbtn" data-act="close" aria-label="Kapat">✕</button></div>
+    ${roles.length > 1 ? `<div class="small mut">Rol${curP ? ' · ' + esc(CM.sname(curP)) + ' için uygunluk' : ''}</div>
+    <div class="list">${roles.map(r => { const f = curP ? CM.roleFit(curP, r) : null; return `<button class="li ${r.k === rk ? 'me' : ''}" data-act="setrole" data-i="${i}" data-k="${r.k}"><div class="grow"><b>${r.name}</b>${r.k === rk ? ' <span class="tag good">Seçili</span>' : ''}<div class="tiny mut">${r.desc}</div></div>${f != null ? `<span class="tag ${f >= 0.55 ? 'good' : f >= 0.4 ? 'warn' : 'bad'}">${CM.roleFitLabel(f)}</span>` : ''}</button>`; }).join('')}</div><h2>Oyuncu</h2>` : ''}
     <div class="list">${ps.map(p => { const v = Math.round(CM.slotRating(p, slot)); const where = t.lineup.indexOf(p.id); const ok = CM.available(p);
       return `<button class="li ${p.id === cur ? 'me' : ''}" data-act="setslot" data-i="${i}" data-p="${p.id}" ${ok ? '' : 'disabled style="opacity:.45"'}>${posTag(p.pos)}<div class="grow"><div class="ell">${esc(CM.pname(p))}</div><div class="tiny mut">${where >= 0 ? 'İlk 11 · ' + CM.POS_TR[CM.FORMATIONS[t.formation].slots[where]] : t.bench.includes(p.id) ? 'Yedek' : 'Kadro dışı'} · Kond. %${Math.round(p.cond)} ${playerStatus(p)}</div></div><span class="ab ${abCls(v)}">${v}</span></button>`; }).join('')}</div>`);
 }
@@ -532,6 +587,7 @@ SCREENS.live = () => {
     <div class="card" style="position:sticky;top:calc(52px + env(safe-area-inset-top, 0px));z-index:5"><div class="score"><div class="tm">${crest(m.h.team, 40)}<span>${esc(m.h.team.short)}</span></div><div><div class="sc" id="lsc">0-0</div><div class="minute" id="lmin">0'</div></div><div class="tm">${crest(m.a.team, 40)}<span>${esc(m.a.team.short)}</span></div></div>
       <div class="row" id="lctl" style="gap:6px">${[1, 2, 4].map(x => `<button class="chip ${S.speed === x ? 'on' : ''}" data-act="speed" data-x="${x}">${x}×</button>`).join('')}<span class="grow"></span><button class="btn sm" data-act="pause" id="pbtn">Duraklat</button><button class="btn sm" data-act="lsub">Değişiklik</button></div>
       <div class="tiny mut" id="lsubs"></div></div>
+    <div class="card" id="lstats"></div>
     <div class="row small"><label class="row" for="autosubs" style="gap:6px"><input type="checkbox" id="autosubs" style="width:auto" ${m.opts.userAutoSubs ? 'checked' : ''} data-act="autosubs"> Yardımcı antrenör yorgun oyuncuları değiştirsin</label></div>
     <div class="card feed" id="feed"></div>
     <div class="btns"><button class="btn" data-act="skip">Sona atla</button><button class="btn pri" data-act="fulltime" id="ftbtn" disabled>Maç sonucu</button></div>`,
@@ -543,6 +599,13 @@ function drawLive(full) {
   $('#lmin').textContent = m.done ? 'MS' : (m.events.length ? m.label(m.minute) : '0') + "'";
   const side = m.h.team.id === G().userTeam ? m.h : m.a;
   $('#lsubs').textContent = 'Değişiklik hakkı: ' + (3 - side.subs) + ' · ' + side.formation + ' · ' + CM.MENTALITY[side.mentality].name;
+  const ls = $('#lstats');
+  if (ls && (full || m.minute % 3 === 0 || m.done)) {
+    const hs = m.h.stats, as = m.a.stats; const tp = hs.poss + as.poss || 1; const us = side === m.h ? 'h' : 'a';
+    const st = (l, a, b, f) => `<div class="statrow"><div class="l">${l}</div><div class="v">${f ? f(a) : a}</div><div class="dbar"><i style="width:${(a + b) ? a / (a + b) * 100 : 50}%"></i><i style="width:${(a + b) ? b / (a + b) * 100 : 50}%"></i></div><div class="v">${f ? f(b) : b}</div></div>`;
+    const tl = m.tl.map(b => b ? [b.hp, b.ap, b.hx, b.ax] : null);
+    ls.innerHTML = momentumSVG(tl, m.marks, us) + st('Topla oynama %', Math.round(hs.poss / tp * 100), Math.round(as.poss / tp * 100)) + st('xG', hs.xg, as.xg, x => x.toFixed(2)) + st('Şut (isabet)', hs.shots, as.shots, null) + st('Top kapma (pres)', hs.rec, as.rec);
+  }
   const feed = $('#feed');
   const evs = m.events; const start = full ? 0 : (drawLive.n || 0);
   let html = '';
@@ -565,6 +628,7 @@ function liveSubModal() {
   openModal(`<div class="hd"><h3 class="grow">Değişiklik ve taktik · ${m.label(m.minute)}'</h3><button class="iconbtn" data-act="close" aria-label="Kapat">✕</button></div>
     <div class="small mut">Diziliş</div><div class="chips">${CM.FORMATION_KEYS.map(f => `<button class="chip ${f === s.formation ? 'on' : ''}" data-act="lform" data-f="${f}">${f}</button>`).join('')}</div>
     <div class="chips">${Object.entries(CM.MENTALITY).map(([k, x]) => `<button class="chip ${k === s.mentality ? 'on' : ''}" data-act="lment" data-m="${k}">${x.name}</button>`).join('')}</div>
+    <div style="margin-top:8px">${instrHTML(s.ins || {}, 'linstr')}</div>
     <h2>Oyundan çıkacak (${3 - s.subs} hak)</h2>
     <div class="list">${act.map(x => `<button class="li ${S.subOut === x.p.id ? 'me' : ''}" data-act="subout" data-p="${x.p.id}">${posTag(x.pos)}<div class="grow ell">${esc(CM.sname(x.p))} ${x.inj ? '<span class="tag bad">Sakat</span>' : ''}${x.yc ? '<span class="tag warn">Sarı</span>' : ''}</div><span class="tiny mut">%${Math.round(x.cond)}</span><b class="num">${x.rating.toFixed(1)}</b></button>`).join('')}</div>
     <h2>Oyuna girecek</h2>
@@ -585,7 +649,10 @@ SCREENS.result = () => {
       ${cupLine}
       <div class="row small" style="align-items:flex-start"><div class="grow">${sc('h')}</div><div class="grow" style="text-align:right">${sc('a')}</div></div>
       ${r.motm ? `<div class="small mut" style="text-align:center">Maçın oyuncusu: <b class="acc">${esc(r.motm.name)}</b> (${r.motm.rating.toFixed(1)})</div>` : ''}</div>
-    <div class="card">${st('Topla oynama', hs.possPct, as.possPct, true)}${st('Şut', hs.shots, as.shots)}${st('İsabetli şut', hs.sot, as.sot)}${st('Korner', hs.corners, as.corners)}${st('Faul', hs.fouls, as.fouls)}${st('Sarı kart', hs.yc, as.yc)}${st('Kırmızı kart', hs.rc, as.rc)}</div>
+    ${r.tl ? `<h2>Maçın akışı</h2><div class="card">${momentumSVG(r.tl, r.marks, r.h.id === g.userTeam ? 'h' : 'a')}</div>` : ''}
+    <div class="card">${st('Topla oynama', hs.possPct, as.possPct, true)}${hs.xg != null ? st('Gol beklentisi (xG)', +hs.xg.toFixed(2), +as.xg.toFixed(2)) : ''}${st('Şut', hs.shots, as.shots)}${st('İsabetli şut', hs.sot, as.sot)}${st('Korner', hs.corners, as.corners)}${hs.att != null ? st('Atak', hs.att, as.att) + st('Top kapma (pres)', hs.rec, as.rec) : ''}${st('Faul', hs.fouls, as.fouls)}${st('Sarı kart', hs.yc, as.yc)}${st('Kırmızı kart', hs.rc, as.rc)}</div>
+    ${hs.zL != null ? (() => { const z = me === r.h ? hs : as; const zt = z.zL + z.zC + z.zR || 1; return `<div class="card small"><div class="mut">Atak yönümüz</div><div class="zones"><div style="flex:${z.zL || 0.1}">Sol %${Math.round(z.zL / zt * 100)}</div><div style="flex:${z.zC || 0.1}">Orta %${Math.round(z.zC / zt * 100)}</div><div style="flex:${z.zR || 0.1}">Sağ %${Math.round(z.zR / zt * 100)}</div></div></div>`; })() : ''}
+    ${tacImpact(r, r.h.id === g.userTeam ? 'h' : 'a')}
     <h2>Oyuncu puanları</h2>
     <div class="list">${me.players.map(x => `<div class="li" style="cursor:default">${posTag(x.pos)}<div class="grow ell">${esc(x.name)} ${x.start ? '' : '<span class="tag info">Sonradan</span>'} ${x.goals ? '⚽'.repeat(x.goals) : ''}${x.yc ? ' <span class="tag warn">S</span>' : ''}${x.red ? ' <span class="tag bad">K</span>' : ''}${x.inj ? ' <span class="tag bad">Sakat</span>' : ''}</div><b class="num ${x.rating >= 7.5 ? 'good' : x.rating < 6 ? 'bad' : ''}">${x.rating.toFixed(1)}</b></div>`).join('')}</div>
     <h2>${r.cup ? 'Turun diğer sonuçları' : 'Haftanın diğer sonuçları'}</h2>
@@ -746,7 +813,10 @@ const ACT = {
   mainmenu: () => { closeModal(); autosave(); stopTimer(); S.match = null; go('menu', {}, { reset: true, force: true }); },
   player: d => go('player', { id: +d.p }),
   sortsq: d => { S.sortSquad = d.k; render(); },
-  form: d => { const t = userTeam(); t.formation = d.f; CM.autoSelect(t, true); render(); },
+  form: d => { const t = userTeam(); t.formation = d.f; t.roles = {}; CM.autoSelect(t, true); render(); },
+  instr: d => { CM.setInstr(d.k, +d.v); render(); },
+  setrole: d => { CM.setRole(+d.i, d.k); slotPicker(+d.i); render(); },
+  linstr: d => { const k = S.match.h.team.id === G().userTeam ? 'h' : 'a'; S.match.setTactics(k, null, null, { [d.k]: +d.v }); liveSubModal(); drawLive(true); },
   ment: d => { userTeam().mentality = d.m; render(); },
   slot: d => slotPicker(+d.i),
   setslot: d => {

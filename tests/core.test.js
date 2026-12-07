@@ -380,4 +380,41 @@ t('yönetim: güven yüksekse ek bütçe verir (sezonda 1); güven 25 altına d�
   if (!sum.user.met) assert(sum.user.sacked); else assert(sum.user.conf < 25 ? sum.user.sacked : true);
   assert('fin' in sum.user && sum.user.fin.gate > 0 && sum.user.fin.upkeep < 0);
 });
+
+// ---- 4. sütun: taktik talimatları, roller, istatistik yansıması
+const g4 = CM.newGame('T4', 2024); const L4 = g4.leagues[0]; const u4 = g4.teams[L4.teams[8]]; CM.setUserTeam(u4.id); const o4 = g4.teams[L4.teams[9]];
+function tacRun(ins, roles, n) {
+  u4.ins = Object.assign({ press: 0, tempo: 0, width: 0, line: 0 }, ins); u4.roles = roles || {}; const a = { g: 0, xg: 0, rec: 0, att: 0, wide: 0, zt: 0, cond: 0, poss: 0 };
+  for (let i = 0; i < n; i++) { CM.autoSelect(u4, true); const m = new CM.Match(u4, o4, {}).runToEnd(); const s = m.h;
+    a.g += s.goals + m.a.goals; a.xg += s.stats.xg + m.a.stats.xg; a.rec += s.stats.rec; a.att += s.stats.att; a.wide += s.stats.zL + s.stats.zR; a.zt += s.stats.zL + s.stats.zR + s.stats.zC; a.poss += s.stats.possPct;
+    a.cond += m.active(s).reduce((x, y) => x + y.cond, 0) / m.active(s).length; }
+  for (const k in a) a[k] /= k === 'wide' || k === 'zt' ? 1 : n; a.wideShare = a.wide / a.zt; return a;
+}
+t('talimatlar: pres top kapmayı ve yorgunluğu, tempo atak sayısını, genişlik kanat oranını, yavaş tempo topa sahip olmayı artırır', () => {
+  const n = 120; const base = tacRun({}, null, n), pr = tacRun({ press: 1 }, null, n), tf = tacRun({ tempo: 1 }, null, n), ts = tacRun({ tempo: -1 }, null, n), wd = tacRun({ width: 1 }, null, n), nr = tacRun({ width: -1 }, null, n);
+  assert(pr.rec > base.rec * 1.5, 'pres top kapma ' + pr.rec + ' / ' + base.rec); assert(pr.cond < base.cond, 'pres yorar');
+  assert(tf.att > ts.att, 'tempo atak'); assert(ts.poss > tf.poss, 'yavaş tempo topa sahip olma');
+  assert(wd.wideShare > nr.wideShare + 0.15, 'kanat oranı ' + wd.wideShare.toFixed(2) + ' / ' + nr.wideShare.toFixed(2));
+  assert(base.xg / base.g > 0.8 && base.xg / base.g < 1.25, 'xG gollerle uyumlu: ' + (base.xg / base.g).toFixed(2));
+});
+t('roller: hücum beki kanat ataklarını artırır; rol uygunluğu niteliklere bağlı', () => {
+  const sl = CM.FORMATIONS[u4.formation].slots; const roles = {}; sl.forEach((s, i) => { if (s === 'DR' || s === 'DL') roles[i] = 'wb'; });
+  const a = tacRun({}, null, 100), b = tacRun({}, roles, 100); assert(b.wideShare > a.wideShare, 'hücum beki kanat ' + b.wideShare.toFixed(2) + ' / ' + a.wideShare.toFixed(2));
+  const p = Object.values(CM.G.players).find(x => x.pos === 'ST'); const r = CM.roleOf('ST', 'tf');
+  const f0 = CM.roleFit(p, r); p.a.heading = 20; p.a.strength = 20; p.a.composure = 20; assert(CM.roleFit(p, r) > f0 || f0 === 1);
+  assert(CM.setRole(sl.indexOf('ST'), 'pf')); assert(!CM.setRole(sl.indexOf('ST'), 'wb'));
+});
+t('maç içi: taktik değişikliği işaretlenir, zaman çizelgesi ve xG özete yansır; geride kalan yapay zekâ hücuma döner', () => {
+  u4.ins = {}; u4.roles = {}; CM.autoSelect(u4, true);
+  const m = new CM.Match(u4, o4, { commentary: true }); for (let i = 0; i < 30; i++) m.step();
+  m.setTactics('h', null, 'att', { press: 1, tempo: 1 }); m.runToEnd();
+  assert(m.marks.some(x => x.type === 'tac' && x.side === 'h' && x.snap)); assert(m.tl.filter(Boolean).length >= 17);
+  const tl = m.tl.reduce((a, b) => a + (b ? b.hx + b.ax : 0), 0); assert(Math.abs(tl - (m.h.stats.xg + m.a.stats.xg)) < 0.01);
+  let reacted = 0; for (let i = 0; i < 60; i++) { const x = new CM.Match(u4, o4, {}).runToEnd(); if (x.a.reacted) reacted++; } assert(reacted > 5, 'AI tepki ' + reacted);
+});
+t('taktik profili: talimatlar beklenen etki çubuklarına yansır', () => {
+  u4.ins = { press: 1, tempo: 1, width: 1, line: 1 }; const hi = CM.tacticProfile(u4); u4.ins = { press: -1, tempo: -1, width: -1, line: -1 }; const lo = CM.tacticProfile(u4);
+  assert(hi.fatigue > lo.fatigue && hi.risk > lo.risk && hi.attacks > lo.attacks && hi.wide > lo.wide);
+  u4.ins = { tempo: -1 }; const sl = CM.tacticProfile(u4); u4.ins = { tempo: 1 }; assert(sl.poss > CM.tacticProfile(u4).poss && sl.quality > CM.tacticProfile(u4).quality); u4.ins = {};
+});
 process.exit(fails ? 1 : 0);

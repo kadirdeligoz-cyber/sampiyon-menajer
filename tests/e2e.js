@@ -37,6 +37,9 @@ const path = require('path');
   await click('[data-act=talk][data-k=praise]'); step('görüşme: ' + (await pg.locator('#toast').innerText().catch(() => '')));
   await click('#tabs [data-k=tactics]'); await click('[data-act=form][data-f="4-3-3"]'); await shot('07-taktik'); await noHScroll('tactics');
   await click('[data-act=slot][data-i="9"]'); await pg.waitForSelector('.sheet'); await click('.sheet [data-act=setslot] >> nth=2'); step('taktik/mevki değişti');
+  await click('[data-act=instr][data-k=press][data-v="1"]'); await click('[data-act=instr][data-k=width][data-v="1"]');
+  await click('[data-act=slot][data-i="1"]'); await pg.waitForSelector('.sheet [data-act=setrole]'); await click('.sheet [data-act=setrole] >> nth=1'); await shot('07c-rol'); await click('[data-act=close]');
+  await pg.locator('text=Takım talimatları').scrollIntoViewIfNeeded(); await shot('07b-talimat'); await noHScroll('tactics2'); step('talimat + rol');
   // transfer
   await click('#tabs [data-k=transfer]'); await pg.selectOption('#f-pos', 'ST'); await pg.fill('#f-pr', '3'); await click('[data-act=fapply]');
   await shot('08-transfer'); await noHScroll('transfer');
@@ -76,7 +79,7 @@ const path = require('path');
   const fix = await pg.locator('[data-act=autosel]').count(); if (fix) await click('[data-act=autosel]');
   await click('[data-act=kickoff]'); await click('[data-act=speed][data-x="4"]');
   await pg.waitForTimeout(2500); await shot('11-canli'); await noHScroll('live');
-  await click('[data-act=lsub]'); await click('[data-act=subout] >> nth=7'); await click('[data-act=subin] >> nth=0'); await click('[data-act=close]');
+  await click('[data-act=lsub]'); await click('[data-act=linstr][data-k=tempo][data-v="1"]'); await click('[data-act=subout] >> nth=7'); await click('[data-act=subin] >> nth=0'); await click('[data-act=close]');
   await click('[data-act=pause]'); await click('[data-act=skip]');
   await pg.waitForSelector('#ftbtn:not([disabled])'); await click('#ftbtn'); await shot('12-sonuc'); await noHScroll('result'); step('canlı maç bitti');
   const sc = await pg.locator('.sc').innerText(); step('skor ' + sc);

@@ -75,3 +75,9 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Tesisler**: antrenman tesisi (23 yaş altı gelişim, sakatlık süresi), stadyum genişletme (+%10 kapasite, yönetim onayı), altyapı ve scout. Her seviye bakım gideri getirir.
 - **Taraftar memnuniyeti**: sonuçlar, bilet fiyatı, yıldız satışı / büyük transfer, kupa.
 - **Yönetimin güveni (0-100)**: hedefe göre sıralama (8. haftadan itibaren haftalık), finansal disiplin (eksi bütçe, maaş aşımı), taraftar, kupalar; sezon sonunda hedef sonucu. Sezon sonunda 25 altı → kovulma (küme düşme ve üst üste 2 hedef kaçırma kuralları devam eder). 75 üstü → güven primi. Talepler: ek transfer bütçesi (güven ≥ 65, sezonda bir), stadyum genişletme (güven ≥ 55).
+
+## Taktik
+- **Takım talimatları** (her biri 3 kademe): pres, tempo, genişlik, savunma çizgisi. Maç motoru bunları top kapma, kontra atak, kanat payı, pozisyon kalitesi, ofsayt/arkaya top riski ve kondisyon tüketimi olarak işler. Taktik ekranında "Taktik profili" kartı ayarın beklenen etkisini (topa sahip olma, atak sayısı, kanat kullanımı, yorgunluk, savunma riski) gösterir.
+- **Oyuncu rolleri**: her mevkide 2-4 rol (örn. bek / hücum beki, ön libero / oyun kurucu, kanat / ters kanat, hedef forvet / sahte 9). Rol uygunluğu oyuncunun anahtar özelliklerine göre hesaplanır; düşük uygunlukta rol kazanımı azalır.
+- **Rakip yapay zekâ**: favori takımlar önde basar, zayıf takımlar derin blok kurar; 68'den sonra gerideyse hücuma, 80'den sonra 1 farkla öndeyse savunmaya geçer.
+- **Maç içi görselleştirme**: canlı maçta 5 dakikalık momentum grafiği (taktik/oyuncu değişikliği ve gol işaretleriyle), topla oynama, xG, şut, top kapma. Maç sonunda "Maçın akışı", atak bölgeleri (sol/orta/sağ) ve her taktik değişikliğinin öncesi/sonrası etkisi.

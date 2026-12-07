@@ -450,6 +450,83 @@ function teamAvgAbility(t, n) {
   return arr.reduce((s, x) => s + x, 0) / arr.length;
 }
 
+// ---------------------------------------------------------------- TAKTİK: TALİMATLAR VE ROLLER
+// Talimatlar -1/0/1. Her seçimin bir kazancı ve bedeli var (bkz. desc).
+const INSTR = {
+  press: { name: 'Pres', opts: ['Düşük', 'Orta', 'Yüksek'], desc: ['Blok geride bekler; yorgunluk az, rakip topu rahat dolaştırır.', 'Dengeli baskı.', 'Rakibi kendi yarısında sıkıştırır: top kapma ve kontra artar; yorgunluk, faul ve arkada boşluk artar.'] },
+  tempo: { name: 'Tempo', opts: ['Yavaş', 'Normal', 'Hızlı'], desc: ['Sabırlı pas oyunu: topa sahip olma ve pozisyon kalitesi artar, atak sayısı azalır.', 'Dengeli.', 'Dikine oyun: daha çok atak, ama aceleci şutlar ve top kaybı; daha çok yorar.'] },
+  width: { name: 'Genişlik', opts: ['Dar', 'Normal', 'Geniş'], desc: ['Merkezden oynar, savunmada kompakt kalır; kanat oyuncuları etkisizleşir.', 'Dengeli.', 'Kanatları kullanır, orta sayısı artar; savunmada aralar açılır.'] },
+  line: { name: 'Savunma çizgisi', opts: ['Derin', 'Normal', 'Önde'], desc: ['Arkaya alan bırakmaz; orta saha ile savunma arası açılır.', 'Dengeli.', 'Orta sahayı sıkıştırır; hızlı rakip forvetlere karşı arkası risklidir.'] },
+};
+const INSTR_KEYS = Object.keys(INSTR);
+function insOf(t) { return Object.assign({ press: 0, tempo: 0, width: 0, line: 0 }, t && t.ins); }
+// Roller: c = [savunma, orta saha, hücum] katkı çarpanı, sh = şut, cr = pas/yaratıcılık, cx = orta, hd = kafa, dr = yorgunluk, key = uygun nitelikler
+const ROLES = {
+  GK: [{ k: 'gk', name: 'Kaleci', c: [1, 1, 1], desc: 'Çizgisinde kalır.', key: ['reflexes', 'handling', 'positioning'] },
+    { k: 'sk', name: 'Libero kaleci', c: [1, 1.02, 1], line: 0.06, desc: 'Önde savunma çizgisinin arkasını süpürür; ileri çizgide risk azalır.', key: ['oneOnOne', 'pace', 'decisions'] }],
+  DC: [{ k: 'cb', name: 'Stoper', c: [1, 1, 1], desc: 'Önce savunma.', key: ['tackling', 'heading', 'positioning'] },
+    { k: 'bpd', name: 'Oyun kurucu stoper', c: [0.95, 1.4, 1], cr: 1.6, desc: 'Geriden pasla oyun kurar; savunmada biraz zayıflar.', key: ['passing', 'composure', 'decisions'] }],
+  DR: [{ k: 'fb', name: 'Bek', c: [1, 1, 1], desc: 'Dengeli bek.', key: ['tackling', 'positioning', 'stamina'] },
+    { k: 'wb', name: 'Hücum beki', c: [0.88, 1.15, 1.7], cx: 1.8, dr: 1.15, desc: 'Kanattan bindirir, orta yapar; arkasında boşluk bırakır, çok yorulur.', key: ['crossing', 'pace', 'stamina'] }],
+  DM: [{ k: 'dm', name: 'Ön libero', c: [1, 1, 1], desc: 'Savunmanın önünde denge.', key: ['tackling', 'positioning', 'workrate'] },
+    { k: 'dlp', name: 'Derin oyun kurucu', c: [0.85, 1.15, 1.2], cr: 1.8, desc: 'Oyunu geriden yönlendirir; savunma katkısı azalır.', key: ['passing', 'vision', 'composure'] }],
+  MC: [{ k: 'bbm', name: 'Box-to-box', c: [1, 1, 1], desc: 'Her iki yönde koşar.', key: ['stamina', 'workrate', 'passing'] },
+    { k: 'ap', name: 'Oyun kurucu', c: [0.8, 1.12, 1.25], cr: 1.8, desc: 'Ara pası ve yaratıcılık; savunmaya az yardım eder.', key: ['passing', 'vision', 'technique'] },
+    { k: 'bwm', name: 'Top kesici', c: [1.6, 0.98, 0.6], sh: 0.6, dr: 1.08, desc: 'Agresif top kapar, savunmayı korur; hücuma katkısı azdır.', key: ['tackling', 'workrate', 'strength'] }],
+  MR: [{ k: 'wm', name: 'Kanat', c: [1, 1, 1], cx: 1.2, desc: 'Çizgide kalır, orta yapar.', key: ['crossing', 'pace', 'dribbling'] },
+    { k: 'iw', name: 'İçe kat eden kanat', c: [0.85, 1.05, 1.3], sh: 1.6, cx: 0.6, desc: 'Ters ayakla içe kat eder ve şut arar.', key: ['dribbling', 'finishing', 'technique'] }],
+  AMR: [{ k: 'if', name: 'Kanat forvet', c: [1, 1, 1], sh: 1.2, desc: 'Ceza sahasına koşar, gol arar.', key: ['finishing', 'pace', 'dribbling'] },
+    { k: 'w', name: 'Klasik kanat', c: [1, 1.08, 0.9], sh: 0.6, cx: 1.8, desc: 'Çizgiye iner, asist yapar.', key: ['crossing', 'pace', 'dribbling'] }],
+  AMC: [{ k: 'am', name: 'On numara', c: [1, 1, 1], cr: 1.4, desc: 'Yaratıcı merkez oyuncu.', key: ['vision', 'passing', 'technique'] },
+    { k: 'ss', name: 'Gölge forvet', c: [0.9, 0.85, 1.25], sh: 1.7, cr: 0.7, desc: 'Forvetin arkasından ceza sahasına koşar.', key: ['finishing', 'positioning', 'pace'] }],
+  ST: [{ k: 'af', name: 'Golcü', c: [1, 1, 1], sh: 1.1, desc: 'Gol odaklı bitirici.', key: ['finishing', 'composure', 'positioning'] },
+    { k: 'tf', name: 'Hedef santrfor', c: [1, 1.2, 0.95], hd: 1.7, cr: 1.2, desc: 'Topu saklar, kafa toplarında güçlü; ortalarla etkili.', key: ['heading', 'strength', 'composure'] },
+    { k: 'pf', name: 'Pres forveti', c: [1.6, 1.05, 0.88], sh: 0.9, dr: 1.1, press: 0.04, desc: 'Önden baskı yapar, top kaptırır; daha az gol atar.', key: ['workrate', 'stamina', 'tackling'] }],
+};
+ROLES.DL = ROLES.DR; ROLES.ML = ROLES.MR; ROLES.AML = ROLES.AMR;
+function rolesFor(pos) { return ROLES[pos] || [{ k: 'x', name: '-', c: [1, 1, 1], key: [] }]; }
+function roleOf(pos, k) { const rs = rolesFor(pos); return rs.find(r => r.k === k) || rs[0]; }
+// Uygunluk 0-1: rolün anahtar niteliklerinin ortalaması (1-20 ölçeği)
+function roleFit(p, role) { if (!p || !role.key.length) return 0.5; const v = role.key.reduce((s, k) => s + (p.a[k] || 10), 0) / role.key.length; return clamp((v - 6) / 12, 0, 1); }
+function roleFitLabel(f) { return f >= 0.75 ? 'Çok uygun' : f >= 0.55 ? 'Uygun' : f >= 0.4 ? 'Vasat' : 'Uygun değil'; }
+// Rol etkisi, oyuncunun role uygunluğuyla ölçeklenir (uygun değilse kazanç azalır, bedel kalır)
+function roleMod(role, fit, key) {
+  const base = key === 'c' ? null : role[key] == null ? 1 : role[key];
+  const f = 0.55 + 0.6 * fit; // 0.55..1.15
+  if (key === 'c') return role.c.map(x => x >= 1 ? 1 + (x - 1) * f : x);
+  return base >= 1 ? 1 + (base - 1) * f : base;
+}
+function teamRoles(t) {
+  const slots = FORMATIONS[t.formation].slots; t.roles = t.roles || {};
+  return slots.map((s, i) => { const r = roleOf(s, t.roles[i]); return r.k; });
+}
+function setRole(i, k) {
+  const t = G.teams[G.userTeam]; const s = FORMATIONS[t.formation].slots[i]; if (!s || !rolesFor(s).some(r => r.k === k)) return false;
+  t.roles = t.roles || {}; t.roles[i] = k; return true;
+}
+function setInstr(key, v) { const t = G.teams[G.userTeam]; if (!INSTR[key] || ![-1, 0, 1].includes(v)) return false; t.ins = insOf(t); t.ins[key] = v; return true; }
+// Taktik profili: arayüzdeki "beklenen etki" çubukları (-1..+1)
+function tacticProfile(t) {
+  const i = insOf(t); const m = t.mentality === 'att' ? 1 : t.mentality === 'def' ? -1 : 0;
+  const rs = teamRoles(t).map((k, idx) => roleOf(FORMATIONS[t.formation].slots[idx], k));
+  const rc = rs.reduce((a, r) => [a[0] + r.c[0] - 1, a[1] + r.c[1] - 1, a[2] + r.c[2] - 1], [0, 0, 0]);
+  const drain = rs.reduce((a, r) => a + ((r.dr || 1) - 1), 0);
+  const c = x => clamp(Math.round(x * 100) / 100, -1, 1);
+  return {
+    poss: c(-0.45 * i.tempo + 0.3 * i.press + 0.15 * i.line + rc[1] * 0.4),
+    attacks: c(0.5 * i.tempo + 0.35 * i.press + 0.4 * m + rc[2] * 0.25),
+    quality: c(-0.5 * i.tempo + rc[2] * 0.15),
+    wide: c(0.7 * i.width + rs.reduce((a, r) => a + ((r.cx || 1) - 1), 0) * 0.25),
+    fatigue: c(0.5 * i.press + 0.3 * i.tempo + 0.25 * m + drain * 1.5),
+    risk: c(0.35 * i.press + 0.45 * i.line + 0.25 * i.width + 0.4 * m - rc[0] * 0.25),
+  };
+}
+// Yapay zekâ talimatları: favori baskı yapar, zayıf taraf geride bekler
+function aiInstructions(s, o) {
+  const r = (s.str.mid + s.str.att) / Math.max(1, o.str.mid + o.str.def);
+  s.ins = r > 1.08 ? { press: 1, tempo: 0, width: rnd() < .5 ? 1 : 0, line: 1 } : r < 0.92 ? { press: -1, tempo: rnd() < .5 ? 1 : 0, width: 0, line: -1 } : { press: 0, tempo: 0, width: 0, line: 0 };
+}
+
 // ---------------------------------------------------------------- MAÇ MOTORU
 const TXT = {
   build: ['{T} orta sahada sabırla pas yapıyor.', 'Orta sahada top kapma mücadelesi.', '{T} oyunu rakip yarı sahaya yıktı.', '{P} topu ayağında tutuyor, pas arıyor.', 'Tempo düştü, iki takım da temkinli.', '{T} geriden oyun kurmaya çalışıyor.'],
@@ -479,16 +556,18 @@ function tpl(key, o) { let s = pick(TXT[key]); for (const k in o) s = s.split('{
 
 function makeSide(t, isHome) {
   if (t.id !== G.userTeam || validateLineup(t).length) autoSelect(t, t.id === G.userTeam);
-  const slots = FORMATIONS[t.formation].slots;
-  const on = t.lineup.map((pid, i) => mkMP(G.players[pid], slots[i]));
+  const slots = FORMATIONS[t.formation].slots; const rk = teamRoles(t);
+  const on = t.lineup.map((pid, i) => mkMP(G.players[pid], slots[i], t.id === G.userTeam ? rk[i] : null));
   return {
-    team: t, home: isHome, formation: t.formation, mentality: t.mentality,
+    team: t, home: isHome, formation: t.formation, mentality: t.mentality, ins: insOf(t.id === G.userTeam ? t : null),
     on, bench: t.bench.slice(), used: [], subs: 0,
-    stats: { poss: 0, shots: 0, sot: 0, corners: 0, fouls: 0, yc: 0, rc: 0, saves: 0 },
+    stats: { poss: 0, shots: 0, sot: 0, corners: 0, fouls: 0, yc: 0, rc: 0, saves: 0, xg: 0, rec: 0, att: 0, zL: 0, zC: 0, zR: 0 },
     goals: 0, str: null,
   };
 }
-function mkMP(p, pos) { return { p, pos, cond: p.cond, yc: 0, off: false, inj: false, rating: 6.3, goals: 0, assists: 0, start: true, minIn: 0 }; }
+function mkMP(p, pos, role) { const r = roleOf(pos, role); return { p, pos, role: r.k, fit: roleFit(p, r), cond: p.cond, yc: 0, off: false, inj: false, rating: 6.3, goals: 0, assists: 0, start: true, minIn: 0 }; }
+function mpRole(x) { return roleOf(x.pos, x.role); }
+function mpMod(x, key) { return roleMod(mpRole(x), x.fit, key); }
 
 function Match(home, away, opts) {
   this.opts = opts || {};
@@ -496,6 +575,9 @@ function Match(home, away, opts) {
   if (this.opts.neutral) { this.h.neutral = true; this.a.neutral = true; }
   this.minute = 0; this.half = 1; this.events = []; this.done = false;
   this.ext1 = ri(0, 3); this.ext2 = ri(1, 5); this.scorers = [];
+  this.tl = []; this.marks = [];
+  this.calc(this.h); this.calc(this.a);
+  for (const [s, o] of [[this.h, this.a], [this.a, this.h]]) if (s.team.id !== G.userTeam) { aiInstructions(s, o); }
   this.calc(this.h); this.calc(this.a);
   this.log(0, 'info', null, 'Maç başladı! ' + home.name + ' - ' + away.name + ' (' + home.formation + ' / ' + away.formation + ')');
 }
@@ -512,10 +594,15 @@ Match.prototype.calc = function (s) {
     let e = slotRating(p, m.pos) * (0.72 + 0.28 * m.cond / 100) * (0.94 + 0.12 * p.morale / 100) * (0.97 + 0.06 * clamp((p.form - 5.5) / 2.5, 0, 1));
     if (m.inj) e *= 0.5;
     if (m.pos === 'GK') gk = e;
-    CONTRIB[m.pos].forEach((c, k) => v[k] += c * e);
+    const cm = mpMod(m, 'c');
+    CONTRIB[m.pos].forEach((c, k) => v[k] += c * e * cm[k]);
   }
   const fm = FORMATIONS[s.formation].mod, mm = MENTALITY[s.mentality]; const ha = s.home && !s.neutral ? 1.04 : 1;
-  s.str = { def: v[0] / REF[0] * fm.def * mm.def * ha, mid: v[1] / REF[1] * fm.mid * mm.mid * ha, att: v[2] / REF[2] * fm.att * mm.att * ha, gk };
+  const I = s.ins || { press: 0, tempo: 0, width: 0, line: 0 };
+  const sweeper = this.active(s).some(m => m.pos === 'GK' && m.role === 'sk') && I.line > 0 ? 0.02 : 0;
+  const im = { mid: 1 + 0.035 * I.press - 0.03 * I.tempo + 0.02 * I.line, def: 1 - 0.02 * I.press - 0.025 * I.line + 0.015 * -I.width + sweeper - (I.line < 0 ? -0.02 : 0), att: 1 + 0.02 * I.tempo + 0.01 * I.width };
+  s.str = { def: v[0] / REF[0] * fm.def * mm.def * ha * im.def, mid: v[1] / REF[1] * fm.mid * mm.mid * ha * im.mid, att: v[2] / REF[2] * fm.att * mm.att * ha * im.att, gk };
+  s.pressQ = (this.active(s).reduce((a, m) => a + (m.pos === 'GK' ? 0 : (m.p.a.workrate + m.p.a.stamina) / 2 + (mpRole(m).press || 0) * 100), 0) / 10) / 12;
 };
 Match.prototype.label = function (min) {
   if (this.half === 1 && min > 45) return '45+' + (min - 45);
@@ -534,17 +621,24 @@ Match.prototype.step = function () {
   const H = this.h, A = this.a;
   // yorgunluk
   for (const s of [H, A]) for (const x of this.active(s)) {
-    const drain = (0.13 + (20 - x.p.a.stamina) * 0.012) * (s.mentality === 'att' ? 1.1 : 1) * (x.pos === 'GK' ? 0.3 : 1);
+    const I = s.ins || {};
+    const drain = (0.13 + (20 - x.p.a.stamina) * 0.012) * (s.mentality === 'att' ? 1.1 : 1) * (x.pos === 'GK' ? 0.3 : 1) * (1 + 0.12 * (I.press || 0) + 0.06 * (I.tempo || 0)) * mpMod(x, 'dr');
     x.cond = Math.max(20, x.cond - drain);
   }
   if (m % 5 === 0) { this.calc(H); this.calc(A); }
   // topa sahip olma
   const k = 1.85; const ph = clamp(Math.pow(H.str.mid, k) / (Math.pow(H.str.mid, k) + Math.pow(A.str.mid, k)), 0.28, 0.72);
-  const att = rnd() < ph ? H : A; const def = att === H ? A : H;
+  let att = rnd() < ph ? H : A; let def = att === H ? A : H; let counter = false;
+  // önde baskı: top kapma ve hızlı hücum
+  const pq = (0.03 * (1 + (def.ins.press || 0)) + this.active(def).reduce((a, x) => a + (mpRole(x).press || 0), 0) * 0.5) * clamp(def.pressQ || 1, 0.7, 1.3);
+  if (pq > 0 && rnd() < pq) { def.stats.rec++; [att, def] = [def, att]; counter = true; }
   att.stats.poss++;
-  const r = rnd();
-  if (r < 0.40) this.attack(att, def, lab);
-  else if (r < 0.62) this.foul(def, att, lab);
+  const bk = Math.min(19, Math.floor((this.half === 1 ? Math.min(m, 45) - 1 : 45 + Math.min(m - 45, 45) - 1) / 5));
+  const T = this.tl[bk] || (this.tl[bk] = { hp: 0, ap: 0, hx: 0, ax: 0 }); T[att === H ? 'hp' : 'ap']++;
+  this._bk = T;
+  const r = rnd(); const pa = 0.40 + 0.05 * (att.ins.tempo || 0) + (counter ? 0.25 : 0);
+  if (r < pa) this.attack(att, def, lab, counter);
+  else if (r < pa + 0.22 * (1 + 0.3 * (def.ins.press || 0))) this.foul(def, att, lab);
   else if (this.opts.commentary && rnd() < 0.10) {
     const pl = this.pickPlayer(att, x => CONTRIB[x.pos][1] + .1);
     this.log(lab, 'flow', att, tpl('build', { T: att.team.name, P: sname(pl.p) }));
@@ -572,12 +666,23 @@ Match.prototype.step = function () {
   }
   return this.events.slice(start);
 };
-Match.prototype.attack = function (att, def, lab) {
+Match.prototype.attack = function (att, def, lab, counter) {
   let ratio = att.str.att / Math.max(10, def.str.def);
-  const fl = rnd(); const wide = fl < 0.42 * FORMATIONS[att.formation].width;
-  if (wide) ratio *= FORMATIONS[def.formation].flankWeak * FORMATIONS[att.formation].width;
-  const pChance = clamp(0.42 * Math.pow(ratio, 1.12), 0.1, 0.8);
-  const creator = this.pickPlayer(att, x => wide ? (x.pos.match(/^(MR|ML|AMR|AML|DR|DL)$/) ? 3 : .4) * x.p.a.crossing : CONTRIB[x.pos][1] * x.p.a.passing + .1);
+  const AI = att.ins || {}, DI = def.ins || {};
+  const wideW = this.active(att).reduce((a, x) => a + (mpMod(x, 'cx') - 1), 0) * 0.06;
+  const fl = rnd(); const wide = fl < 0.42 * FORMATIONS[att.formation].width * (1 + 0.3 * (AI.width || 0) + wideW);
+  if (wide) ratio *= FORMATIONS[def.formation].flankWeak * FORMATIONS[att.formation].width * (1 + 0.03 * (DI.width || 0) + 0.03 * (AI.width || 0));
+  else ratio *= 1 + 0.04 * (DI.width || 0);
+  if (DI.line > 0) { // önde savunma: hızlı forvetlere karşı risk
+    const fw = this.active(att).filter(x => /^(ST|AMR|AML|AMC)$/.test(x.pos)); const pace = fw.length ? fw.reduce((a, x) => a + x.p.a.pace, 0) / fw.length : 12;
+    const sk = this.active(def).some(x => x.pos === 'GK' && x.role === 'sk') ? 0.06 : 0;
+    ratio *= 1 + clamp((pace - 12) * 0.025, -0.05, 0.15) - sk;
+  } else if (DI.line < 0) ratio *= 0.96;
+  if (counter) ratio *= 1.15;
+  att.stats.att++;
+  const pChance = clamp(0.42 * Math.pow(ratio, 1.12) * (AI.tempo > 0 ? 0.9 : AI.tempo < 0 ? 1.08 : 1), 0.1, 0.8);
+  const creator = this.pickPlayer(att, x => wide ? (x.pos.match(/^(MR|ML|AMR|AML|DR|DL)$/) ? 3 : .4) * x.p.a.crossing * mpMod(x, 'cx') : (CONTRIB[x.pos][1] * x.p.a.passing + .1) * mpMod(x, 'cr'));
+  if (wide) { if (creator && creator.pos.endsWith('L')) att.stats.zL++; else att.stats.zR++; } else att.stats.zC++;
   if (this.opts.commentary && rnd() < 0.35) {
     const side = wide ? (creator.pos.endsWith('L') ? 'attackL' : 'attackR') : 'attackC';
     this.log(lab, 'chance', att, tpl(side, { T: att.team.name, P: sname(creator.p) }));
@@ -600,20 +705,22 @@ Match.prototype.shooterSkill = function (x, kind) {
 Match.prototype.gkSkill = function (s) { const g = this.gk(s); if (!g) return 5; const a = g.p.a; return (g.pos === 'GK' ? (a.handling + a.reflexes + a.oneOnOne) / 3 : 4) * (0.85 + 0.15 * g.cond / 100); };
 Match.prototype.shot = function (att, def, lab, creator, kind) {
   const header = kind === 'cross' && rnd() < 0.45 || kind === 'corner';
-  const shooter = this.pickPlayer(att, x => (kind === 'corner' ? (x.pos === 'DC' ? 3 : SHOOT_W[x.pos]) : SHOOT_W[x.pos]) * Math.sqrt(header ? x.p.a.heading : x.p.a.finishing) * (x === creator ? .3 : 1));
+  const shooter = this.pickPlayer(att, x => (kind === 'corner' ? (x.pos === 'DC' ? 3 : SHOOT_W[x.pos]) : SHOOT_W[x.pos]) * Math.sqrt(header ? x.p.a.heading : x.p.a.finishing) * (x === creator ? .3 : 1) * mpMod(x, header ? 'hd' : 'sh'));
   if (!shooter) return;
   att.stats.shots++;
   const sk = this.shooterSkill(shooter, header ? 'header' : 'shot');
   if (rnd() < 0.17) { // blok
+    this.addXg(att, 0.03);
     if (this.opts.commentary) this.log(lab, 'shot', att, tpl('shotBlock', { P: sname(shooter.p) }));
     if (rnd() < 0.4) this.corner(att, def, lab);
     return;
   }
   const pOn = clamp(0.2 + 0.022 * sk, 0.2, 0.68);
+  const gs = this.gkSkill(def);
+  const pGoal = clamp(0.27 * Math.pow(sk / Math.max(3, gs), 0.8) * (header ? 0.9 : 1), 0.1, 0.6);
+  this.addXg(att, 0.98 * pOn * pGoal); // dönen top/korner devamı payıyla
   if (rnd() < pOn) {
     att.stats.sot++;
-    const gs = this.gkSkill(def);
-    const pGoal = clamp(0.27 * Math.pow(sk / Math.max(3, gs), 0.8) * (header ? 0.9 : 1), 0.1, 0.6);
     if (rnd() < pGoal) {
       const assister = creator && creator !== shooter && rnd() < 0.75 ? creator : null;
       this.goal(att, def, lab, shooter, assister, header ? 'GOL! {P} kafayla filelere gönderdi!' : null);
@@ -628,6 +735,9 @@ Match.prototype.shot = function (att, def, lab, creator, kind) {
     else this.log(lab, 'shot', att, tpl('shotMiss', { P: sname(shooter.p) }));
   }
 };
+Match.prototype.addXg = function (s, v) { s.stats.xg += v; if (this._bk) this._bk[s === this.h ? 'hx' : 'ax'] += v; };
+Match.prototype.snap = function () { const f = s => ({ poss: s.stats.poss, xg: s.stats.xg, shots: s.stats.shots, att: s.stats.att }); return { h: f(this.h), a: f(this.a) }; };
+Match.prototype.mark = function (s, type, text) { this.marks.push({ min: this.label(this.minute), m: this.minute + (this.half === 2 ? 0 : 0), half: this.half, side: s ? (s.home ? 'h' : 'a') : null, type, text, snap: this.snap() }); };
 Match.prototype.goal = function (att, def, lab, shooter, assister, txt) {
   att.goals++; shooter.goals++; shooter.rating += 1.0;
   if (assister) { assister.assists++; assister.rating += 0.5; }
@@ -636,6 +746,7 @@ Match.prototype.goal = function (att, def, lab, shooter, assister, txt) {
   let t = txt ? txt.replace('{P}', pname(shooter.p)) : tpl('goal', { P: pname(shooter.p) });
   if (assister) t += tpl('assist', { A: sname(assister.p) });
   this.scorers.push({ side: att.home ? 'h' : 'a', pid: shooter.p.id, name: sname(shooter.p), min: lab });
+  this.mark(att, 'goal', sname(shooter.p));
   this.log(lab, 'goal', att, t, { pid: shooter.p.id });
 };
 Match.prototype.corner = function (att, def, lab) {
@@ -648,6 +759,7 @@ Match.prototype.penalty = function (att, def, lab) {
   att.stats.shots++;
   const taker = this.active(att).filter(x => x.pos !== 'GK' && !x.inj).sort((a, b) => (b.p.a.finishing + b.p.a.composure) - (a.p.a.finishing + a.p.a.composure))[0];
   if (!taker) return;
+  this.addXg(att, 0.76);
   if (rnd() < 0.72 + taker.p.a.composure * 0.006) { att.stats.sot++; this.goal(att, def, lab, taker, null, 'GOL! {P} penaltıyı gole çevirdi!'); }
   else { const g = this.gk(def); if (rnd() < .6) { att.stats.sot++; def.stats.saves++; if (g) g.rating += .6; } this.log(lab, 'save', att, tpl('penMiss', { P: sname(taker.p), K: sname(g && g.p) })); }
 };
@@ -665,7 +777,7 @@ Match.prototype.foul = function (def, att, lab) {
   if (!d.off && rnd() < 0.09) { // tehlikeli serbest vuruş
     const tk = this.active(att).filter(x => x.pos !== 'GK').sort((a, b) => (b.p.a.technique + b.p.a.finishing) - (a.p.a.technique + a.p.a.finishing))[0];
     if (!tk) return;
-    att.stats.shots++;
+    att.stats.shots++; this.addXg(att, 0.38 * (0.18 + tk.p.a.technique * 0.004));
     if (rnd() < 0.38) {
       att.stats.sot++;
       if (rnd() < 0.18 + tk.p.a.technique * 0.004) this.goal(att, def, lab, tk, null, 'GOL! {P} serbest vuruştan muhteşem bir gol attı!');
@@ -690,7 +802,8 @@ Match.prototype.doSub = function (s, out, inP, lab, pos) {
   const idx = s.bench.indexOf(inP.id); if (idx < 0) return false;
   s.bench.splice(idx, 1); s.subs++;
   out.off = true; out.subbed = true; s.used.push(out);
-  const nm = mkMP(inP, pos || out.pos); nm.start = false; nm.minIn = this.minute;
+  const nm = mkMP(inP, pos || out.pos, pos && pos !== out.pos ? null : out.role); nm.start = false; nm.minIn = this.minute;
+  if (s.team.id === G.userTeam) this.mark(s, 'sub', sname(inP) + ' ↔ ' + sname(out.p));
   s.on.push(nm);
   this.log(lab, 'sub', s, s.team.name + ' oyuncu değişikliğine gitti: ' + sname(inP) + ' oyuna girdi, ' + sname(out.p) + ' çıktı.');
   this.calc(s); return true;
@@ -704,6 +817,11 @@ Match.prototype.aiSubs = function (s, lab) {
   // sakatlar (kullanıcı için de asistan yapar)
   const inj = this.active(s).find(x => x.inj);
   if (inj) { const pos = inj.pos; const b = pos === 'GK' ? bench.find(p => p.pos === 'GK') || best(pos) : best(pos); this.doSub(s, inj, b, lab, pos); return; }
+  if (!isUser && this.half === 2 && !s.reacted) {
+    const o = s === this.h ? this.a : this.h; const m = this.minute;
+    if (m >= 68 && s.goals < o.goals) { s.reacted = true; this.setTactics(s.home ? 'h' : 'a', null, 'att', { press: 1, tempo: 1, width: 1, line: 1 }); }
+    else if (m >= 80 && s.goals === o.goals + 1) { s.reacted = true; this.setTactics(s.home ? 'h' : 'a', null, 'def', { press: -1, tempo: -1, width: -1, line: -1 }); }
+  }
   if (isUser && !this.opts.userAutoSubs) return;
   const m = this.minute;
   if (this.half === 2 && (m === 60 || m === 70 || m === 80)) {
@@ -711,8 +829,9 @@ Match.prototype.aiSubs = function (s, lab) {
     if (tired && (tired.cond < 72 || tired.rating < 6.0)) { const b = best(tired.pos); if (b && slotRating(b, tired.pos) > slotRating(tired.p, tired.pos) * 0.82) this.doSub(s, tired, b, lab); }
   }
 };
-Match.prototype.setTactics = function (side, formation, mentality) {
+Match.prototype.setTactics = function (side, formation, mentality, ins) {
   const s = side === 'h' ? this.h : this.a;
+  if (ins) s.ins = Object.assign({}, s.ins, ins);
   if (formation && formation !== s.formation) {
     s.formation = formation;
     const slots = FORMATIONS[formation].slots.slice(); const act = this.active(s);
@@ -723,7 +842,12 @@ Match.prototype.setTactics = function (side, formation, mentality) {
   }
   if (mentality) s.mentality = mentality;
   this.calc(s);
-  this.log(this.label(this.minute), 'info', s, s.team.name + ' taktik değiştirdi: ' + s.formation + ', ' + MENTALITY[s.mentality].name + '.');
+  const I = s.ins || {}; const it = INSTR_KEYS.filter(k => I[k]).map(k => INSTR[k].name + ' ' + INSTR[k].opts[I[k] + 1].toLocaleLowerCase('tr')).join(', ');
+  const txt = s.formation + ', ' + MENTALITY[s.mentality].name + (it ? ' · ' + it : '');
+  this.log(this.label(this.minute), 'info', s, s.team.name + ' taktik değiştirdi: ' + txt + '.');
+  const last = this.marks[this.marks.length - 1];
+  if (last && last.type === 'tac' && last.side === (s.home ? 'h' : 'a') && last.m === this.minute && last.half === this.half) this.marks.pop();
+  this.mark(s, 'tac', txt);
 };
 Match.prototype.userSub = function (side, outPid, inPid) {
   const s = side === 'h' ? this.h : this.a;
@@ -839,11 +963,12 @@ function playWeek(userMatch) {
 }
 function summarizeMatch(mt) {
   const side = s => ({
-    id: s.team.id, name: s.team.name, goals: s.goals, stats: s.stats, formation: s.formation,
+    id: s.team.id, name: s.team.name, goals: s.goals, stats: Object.assign({}, s.stats, { xg: Math.round(s.stats.xg * 100) / 100 }), formation: s.formation, ins: s.ins,
     players: mt.allMP(s).map(x => ({ pid: x.p.id, name: sname(x.p), pos: x.pos, rating: x.rating, goals: x.goals, assists: x.assists, start: x.start, red: !!x.red, yc: x.yc, inj: x.inj })),
   });
   const tie = mt.tie;
-  return { h: side(mt.h), a: side(mt.a), events: mt.events.filter(e => e.type !== 'flow').slice(-80), scorers: mt.scorers, motm: mt.motm ? { name: pname(mt.motm.p), rating: mt.motm.rating } : null, week: G.week + 1, season: G.season,
+  return { tl: mt.tl.map(b => b ? [b.hp, b.ap, Math.round(b.hx * 100) / 100, Math.round(b.ax * 100) / 100] : [0, 0, 0, 0]), marks: mt.marks.map(x => ({ min: x.min, half: x.half, side: x.side, type: x.type, text: x.text, snap: x.snap })), end: mt.snap(),
+    h: side(mt.h), a: side(mt.a), events: mt.events.filter(e => e.type !== 'flow').slice(-80), scorers: mt.scorers, motm: mt.motm ? { name: pname(mt.motm.p), rating: mt.motm.rating } : null, week: G.week + 1, season: G.season,
     cup: tie ? { name: tie.cupName, round: tie.round, pen: tie.pen || null, win: tie.win } : null };
 }
 
@@ -1903,6 +2028,7 @@ function load(json) {
 Object.defineProperty(CM, 'G', { get: () => G });
 Object.assign(CM, {
   setState: g => { G = g; },
+  INSTR, INSTR_KEYS, insOf, ROLES, rolesFor, roleOf, roleFit, roleFitLabel, teamRoles, setRole, setInstr, tacticProfile,
   POS, POS_TR, POS_GROUP, ATTRS, ATTR_TR, FORMATIONS, FORMATION_KEYS, MENTALITY, LEAGUES, NAT_TR, SEASON_WEEKS, START_SEASON, parseRoster,
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
