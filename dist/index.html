@@ -602,6 +602,7 @@ function makeTeam(name, league, rep, tier, opt) {
   t.players.forEach(pid => { const p = G.players[pid]; p.value = valueOf(p); p.wage = baseWage(p, t.rep); });
   t.transferBudget = roundMoney(Math.pow(rep, 4) * (league.money || 1) * 0.8 * rf(0.75, 1.2));
   t.wageBudget = Math.round(wageBill(t) * rf(1.08, 1.22) / 100) * 100;
+  if (opt.cap) t.fac = { train: clamp(Math.round((t.rep - 45) / 12), 1, 4), cap: opt.cap }; // gerçek stadyum kapasitesi (veri dosyasında 7. alan)
   t.formation = bestFormation(t);
   t.mentality = rep > 75 ? 'att' : rep < 55 ? (rnd() < .5 ? 'def' : 'bal') : 'bal';
   G.teams[id] = t;
@@ -641,7 +642,7 @@ function newGame(managerName, seed) {
   for (const D of REAL_DATA) {
     const L = LEAGUES.find(l => l.id === D.id);
     const league = { id: L.id, name: L.name, country: L.country, teams: [], fixtures: [], table: {} };
-    for (const [name, short, c1, c2, rep, roster] of D.teams) league.teams.push(makeTeam(name, L, rep, 1, { short, colors: [c1, c2], roster: parseRoster(roster) }).id);
+    for (const [name, short, c1, c2, rep, roster, cap] of D.teams) league.teams.push(makeTeam(name, L, rep, 1, { short, colors: [c1, c2], roster: parseRoster(roster), cap }).id);
     // alt lig havuzu: son sezon küme düşen gerçek kulüpler + alt lig adayları (kadroları üretilir)
     G.pools[L.id] = [];
     for (const [name, short, c1, c2, rep] of D.pool) G.pools[L.id].push(makeTeam(name, L, rep, 2, { short, colors: [c1, c2] }).id);
