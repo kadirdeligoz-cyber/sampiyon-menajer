@@ -135,3 +135,19 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
   - Toplantıya katılmak ilişkiyi güçlendirir; maç oynadığınız halde toplantıya katılmamak zayıflatır.
   - İlişki düşükse mağlubiyet sonrası baskı daha hızlı birikir.
 - **Manşetler**: derbi, farklı skor, üst üste yenilgi, Avrupa galibiyeti ve iddialı açıklamalar ana ekranda kurgusal gazetelerin manşetlerine dönüşür.
+
+## Rakip analizi ve maç planı
+- **Rakip analizi** (maç öncesi): diziliş, son form, beklenen oyun (yapay zekânın talimat kuralından), hat hat güç karşılaştırması, forvet/savunma hızı, iki takımın kondisyonu, kilit oyuncular ve eksikler.
+- **Öneriler** yalnızca maç motorunda etkisi olan faktörlere dayanır ve simülasyonla kalibre edildi. Her talimat 4 farklı eşleşmede, eşleşme başına 500 maçla tek tek test edildi:
+  - Önde çizgi ve pres güçlüyken iyi.
+  - Derin çizgi ve dar oyun zayıfken iyi.
+  - Düşük pres her senaryoda zararlı.
+  - Tempo etkisi gürültü düzeyinde.
+  - Rakibin dizilişinin kanatları zayıfsa geniş oyun önerilir.
+  - Kondisyon düşükse pres önerilmez.
+  - Öneri olmayan talimatta mevcut ayar korunur.
+- **Kalibre planın sonucu**: 8 eşleşmede, eşleşme başına 500 maçta ortalama 1,34 → 1,45 puan/maç. En büyük kazanç zayıf takımın güçlüye karşı derin ve dar oynamasında.
+- **Maç planı** (otomatik):
+  - "Gerideyken yüklen" (65' ya da 50'den sonra) ve "Öndeyken skoru koru" (75' ya da 60'tan sonra).
+  - Maç başına bir kez devreye girer, maçın akışına işaretlenir.
+  - Taktik ekranında ve rakip analizinde ayarlanır.

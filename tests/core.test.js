@@ -469,4 +469,16 @@ t('basın toplantısı: sorular, cevap etkileri, söz kontrolü, maç sonu sorus
   // yüksek baskı yönetimi aşındırır, zamanla geri çekilir
   gP.media.pressure = 90; const c0 = CM.board().conf; CM.playWeek(null); assert(gP.media.pressure < 90); assert(CM.board().conf < c0 + 1.5);
 });
+t('rakip analizi ve maç planı: öneriler, uygulama, otomatik plan devreye girer', () => {
+  const gS = CM.newGame('S', 21); const id = n => Object.keys(gS.teams).find(k => gS.teams[k].name === n);
+  CM.setUserTeam(id('Torino FC')); const u = gS.teams[gS.userTeam];
+  const r = CM.scoutReport(id('Inter')); assert(r.ratio < 0.95 && r.plan.line === -1 && r.plan.press >= 0, 'zayıfken derin çizgi, pres düşürülmez');
+  assert(r.keys.length === 3 && r.recs.length);
+  assert(CM.applyScoutPlan(id('Inter'), true).ok); assert.deepStrictEqual(CM.insOf(u), Object.assign({}, r.plan));
+  CM.setUserTeam(id('Inter')); const r2 = CM.scoutReport(id('Torino FC')); assert(r2.ratio > 1 && r2.plan.press === 1, 'favoriyken pres');
+  // otomatik plan: gerideyken yüklen
+  CM.setUserTeam(id('Torino FC')); assert(CM.setMatchPlan('trail', 2)); assert(!CM.setMatchPlan('trail', 5));
+  let fired = 0; for (let i = 0; i < 40; i++) { const m = new CM.Match(u, gS.teams[id('Inter')], {}).runToEnd(); if (m.h.planDone) { fired++; assert(m.marks.some(x => x.type === 'tac' && x.side === 'h')); } }
+  assert(fired >= 5, 'plan devreye girme ' + fired);
+});
 process.exit(fails ? 1 : 0);

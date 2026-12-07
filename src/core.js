@@ -823,6 +823,11 @@ Match.prototype.aiSubs = function (s, lab) {
     if (m >= 68 && s.goals < o.goals) { s.reacted = true; this.setTactics(s.home ? 'h' : 'a', null, 'att', { press: 1, tempo: 1, width: 1, line: 1 }); }
     else if (m >= 80 && s.goals === o.goals + 1) { s.reacted = true; this.setTactics(s.home ? 'h' : 'a', null, 'def', { press: -1, tempo: -1, width: -1, line: -1 }); }
   }
+  if (isUser && this.half === 2 && !s.planDone) {
+    const pl = matchPlanOf(s.team); const o = s === this.h ? this.a : this.h; const m = this.minute;
+    if (pl.trail && s.goals < o.goals && m >= (pl.trail === 2 ? 50 : 65)) { s.planDone = true; this.setTactics(s.home ? 'h' : 'a', null, 'att', { press: 1, tempo: 1, width: 1, line: 1 }); this.log(lab, 'flow', s, 'Maç planı devrede: ' + s.team.name + ' hücuma yükleniyor.'); }
+    else if (pl.lead && s.goals > o.goals && m >= (pl.lead === 2 ? 60 : 75)) { s.planDone = true; this.setTactics(s.home ? 'h' : 'a', null, 'def', { press: -1, tempo: -1, width: -1, line: -1 }); this.log(lab, 'flow', s, 'Maç planı devrede: ' + s.team.name + ' skoru korumaya geçti.'); }
+  }
   if (isUser && !this.opts.userAutoSubs) return;
   const m = this.minute;
   if (this.half === 2 && (m === 60 || m === 70 || m === 80)) {
@@ -2280,6 +2285,56 @@ function mediaWeekly(w) {
 }
 function mediaLabel(v) { return v >= 75 ? 'Çok yüksek' : v >= 55 ? 'Yüksek' : v >= 35 ? 'Normal' : 'Düşük'; }
 
+// ---------------------------------------------------------------- RAKİP ANALİZİ VE MAÇ PLANI
+// Öneriler yalnızca maç motorunda gerçekten etkisi olan faktörlere dayanır (güç dengesi, rakibin beklenen talimatları, dizilişin kanat zaafı, forvet hızı, kondisyon, pres kalitesi).
+function lineupPlayers(t) { const slots = FORMATIONS[t.formation].slots; return t.lineup.map((pid, i) => ({ p: G.players[pid], pos: slots[i] })).filter(x => x.p); }
+function avgAttr(xs, k) { return xs.length ? xs.reduce((a, x) => a + x.p.a[k], 0) / xs.length : 10; }
+function scoutReport(oppId) {
+  const t = G.teams[G.userTeam]; const o = G.teams[oppId]; if (!t || !o) return null;
+  autoSelect(o);
+  const sU = teamStrength(t), sO = teamStrength(o);
+  // rakibin beklenen talimatları (yapay zekânın kuralı: (orta+hücum) / (rakip orta+savunma))
+  const rO = (sO.mid + sO.att) / Math.max(1, sU.mid + sU.def);
+  const pred = rO > 1.08 ? { press: 1, line: 1, label: 'Önde basar, savunma çizgisi yüksek' } : rO < 0.92 ? { press: -1, line: -1, label: 'Derin blok, kontra arar' } : { press: 0, line: 0, label: 'Dengeli oynar' };
+  const lu = lineupPlayers(t), lo = lineupPlayers(o);
+  const fwd = x => /^(ST|AMR|AML|AMC)$/.test(x.pos);
+  const ourPace = avgAttr(lu.filter(fwd), 'pace'), theirDefPace = avgAttr(lo.filter(x => /^(DC|DR|DL)$/.test(x.pos)), 'pace');
+  const ourCond = lu.length ? lu.reduce((a, x) => a + x.p.cond, 0) / lu.length : 100;
+  const theirCond = lo.length ? lo.reduce((a, x) => a + x.p.cond, 0) / lo.length : 100;
+  const pressQ = lu.filter(x => x.pos !== 'GK').reduce((a, x) => a + (x.p.a.workrate + x.p.a.stamina) / 2, 0) / Math.max(1, lu.length - 1);
+  const F = FORMATIONS[o.formation];
+  const keys = lo.map(x => ({ pid: x.p.id, name: sname(x.p), pos: x.pos, r: Math.round(slotRating(x.p, x.pos)), form: x.p.form })).sort((a, b) => b.r + b.form * 2 - a.r - a.form * 2).slice(0, 3);
+  const out = o.players.map(id => G.players[id]).filter(p => !available(p)).map(p => ({ name: sname(p), why: p.inj > 0 ? 'sakat' : 'cezalı', key: isKeyPlayer(p) }));
+  const row = leagueOf(o.id) && leagueOf(o.id).table[o.id]; const form = row ? row.form.slice(-5) : [];
+  const recs = []; const add = (k, v, why) => recs.push({ k, v, why });
+  const ratio = (sU.mid + sU.att) / Math.max(1, sO.mid + sO.def);
+  // kurallar motor simülasyonlarıyla kalibre edildi (README: Rakip analizi)
+  if (ratio >= 1.05) { add('line', 1, 'Üstünsünüz: çizgiyi öne alıp rakibi kendi yarısına hapsedin.'); add('press', 1, 'Önde baskı top kazandırır ve kontra yaratır.'); if (F.flankWeak > 1.02) add('width', 1, o.formation + ' dizilişinin kanatları zayıf: oyunu genişletin.'); }
+  else if (ratio < 0.95) { add('line', -1, 'Rakip daha güçlü: derin çizgi arkaya alan bırakmaz, onların atak verimini düşürür.'); add('width', -1, 'Dar ve kompakt kalın: aralar kapanır, savunma güçlenir.'); }
+  else if (pressQ >= 12.5) add('press', 1, 'Denk maç: oyuncularınızın çalışkanlığı pres için yeterli, top kazanma avantajı sağlar.');
+  if (sO.att > sU.def * 1.1 && ratio >= 0.95) add('line', -1, 'Rakibin hücumu savunmanızdan belirgin güçlü: çizgiyi geri çekin.');
+  if (ourCond < 80) { recs.filter(r => r.k === 'press' && r.v > 0).forEach(r => { r.v = 0; r.why += ' (Kondisyon düşük, bu yüzden pres önerilmiyor.)'; }); add('press', 0, 'Kadronun kondisyonu düşük (%' + Math.round(ourCond) + '): yoğun pres sonraki maçlara yorgunluk taşır.'); }
+  const notes = [];
+  if (pred.line > 0 && ourPace >= 13) notes.push('Rakip çizgiyi önde tutacak; forvetleriniz hızlı (' + ourPace.toFixed(1) + '): hızlı forvetleri ilk 11\'de tutun, arkaya koşular tehlike yaratır.');
+  if (pred.line > 0 && ourPace < 11) notes.push('Rakip önde basacak ve forvetleriniz yavaş: arkaya oyun etkisiz kalabilir.');
+  if (theirCond < 85) notes.push('Rakip yorgun (kondisyon %' + Math.round(theirCond) + '); ikinci yarıda düşebilirler.');
+  if (out.some(x => x.key)) notes.push('Rakibin kilit oyuncu eksiği var: ' + out.filter(x => x.key).map(x => x.name).join(', ') + '.');
+  // öneri olmayan talimatta mevcut ayar korunur
+  const plan = insOf(t);
+  for (const k in plan) { const rs = recs.filter(r => r.k === k); if (!rs.length) continue; const s = rs.reduce((a, r) => a + r.v, 0); plan[k] = s > 0 ? 1 : s < 0 ? -1 : (rs.some(r => r.v === 0) ? Math.min(0, plan[k]) : 0); }
+  const mentality = ratio > 1.15 ? 'att' : ratio < 0.85 ? 'def' : t.mentality;
+  return { opp: oppId, formation: o.formation, mentality: o.mentality, sU, sO, ratio, pred, ourPace, theirDefPace, ourCond, theirCond, keys, out, form, recs, notes, plan, planMentality: mentality, flankWeak: F.flankWeak };
+}
+function applyScoutPlan(oppId, withMentality) {
+  const r = scoutReport(oppId); if (!r) return { ok: false, msg: 'Rakip yok.' };
+  const t = G.teams[G.userTeam]; t.ins = Object.assign({}, r.plan); if (withMentality) t.mentality = r.planMentality;
+  return { ok: true, msg: 'Maç planı uygulandı: ' + INSTR_KEYS.map(k => INSTR[k].name + ' ' + INSTR[k].opts[r.plan[k] + 1]).join(', ') + (withMentality ? ' · ' + MENTALITY[t.mentality].name : '') };
+}
+// Maç içi otomatik plan (kullanıcı): öndeyken koru / gerideyken yüklen
+const MATCH_PLAN = { lead: { min: 75, name: 'Öndeyken skoru koru', opts: ['Kapalı', '75\'ten sonra', '60\'tan sonra'] }, trail: { min: 65, name: 'Gerideyken yüklen', opts: ['Kapalı', '65\'ten sonra', '50\'den sonra'] } };
+function matchPlanOf(t) { return Object.assign({ lead: 0, trail: 0 }, t && t.plan); }
+function setMatchPlan(k, v) { const t = G.teams[G.userTeam]; if (!MATCH_PLAN[k] || ![0, 1, 2].includes(v)) return false; t.plan = matchPlanOf(t); t.plan[k] = v; return true; }
+
 // ---------------------------------------------------------------- BÜTÇE AKTARIMI
 // Haftalık maaş bütçesi kalıcıdır, transfer bütçesi tek seferliktir; bu yüzden oranlar asimetrik (gidip gelerek para üretilemez).
 const BUDGET_RATE = { toWage: 20, toTransfer: 10 };
@@ -2359,7 +2414,7 @@ Object.assign(CM, {
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
   Match, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
-  offerContract, sellToOffer, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
+  offerContract, sellToOffer, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, scoutReport, applyScoutPlan, MATCH_PLAN, matchPlanOf, setMatchPlan, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
   willingToJoin, preEligible, settlePreContracts, aiPreContracts, swapWorth, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
   CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,

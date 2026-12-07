@@ -76,6 +76,8 @@ const path = require('path');
   await click('#tabs [data-k=hub]'); await click('[data-act=go][data-s=cup]'); await shot('04e-kupa'); await noHScroll('cup');
   await click('#tabs [data-k=hub]'); await click('[data-act=skipweek]'); await pg.waitForSelector('text=Maç öncesi');
   await click('text=Maç öncesi'); await shot('10-maconcesi'); await noHScroll('prematch');
+  await click('[data-act=go][data-s=scout]'); await shot('10e-rakip'); await noHScroll('scout');
+  await pg.locator('text=Önerilen plan').scrollIntoViewIfNeeded(); await shot('10f-plan'); await click('[data-act=applyplan][data-m="1"]'); await click('[data-act=mplan][data-k=trail][data-v="1"]'); step('rakip analizi: plan uygulandı'); await click('[data-act=back]');
   await click('[data-act=go][data-s=press]'); await shot('10c-basin'); await noHScroll('press');
   let qn = 0; while (await pg.locator('[data-act=pressans]').count() && qn++ < 4) await click('[data-act=pressans] >> nth=' + (qn === 1 ? 2 : 0));
   await shot('10d-basin-cevap'); step('basın: ' + (await pg.locator('#view .msg').count()) + ' cevap'); await click('[data-act=back]');
