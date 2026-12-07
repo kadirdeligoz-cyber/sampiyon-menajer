@@ -25,9 +25,12 @@ const path = require('path');
   if (await pg.locator('[data-act=budget]').count()) { await click('[data-act=budget] >> nth=0'); step('bütçe: ' + (await pg.locator('#toast').innerText().catch(() => ''))); }
   await click('[data-act=back]'); await click('[data-act=go][data-s=youth]'); await shot('04d-altyapi'); await noHScroll('youth');
   if (await pg.locator('[data-act=academy]:not([disabled])').count()) { await click('[data-act=academy]:not([disabled]) >> nth=0'); step('altyapı: ' + (await pg.locator('#toast').innerText().catch(() => ''))); }
+  await click('#tabs [data-k=hub]'); await click('[data-act=go][data-s=training]'); await click('[data-act=training][data-k=heavy]'); await shot('04f-antrenman'); await noHScroll('training'); step('antrenman: yoğun');
   await click('#tabs [data-k=hub]');
   await click('#tabs [data-k=squad]'); await shot('05-kadro'); await noHScroll('squad');
   await click('[data-act=player]'); await shot('06-oyuncu'); await noHScroll('player');
+  await pg.locator('text=Moral ve rol').scrollIntoViewIfNeeded(); await shot('06b-moral');
+  await click('[data-act=talk][data-k=praise]'); step('görüşme: ' + (await pg.locator('#toast').innerText().catch(() => '')));
   await click('#tabs [data-k=tactics]'); await click('[data-act=form][data-f="4-3-3"]'); await shot('07-taktik'); await noHScroll('tactics');
   await click('[data-act=slot][data-i="9"]'); await pg.waitForSelector('.sheet'); await click('.sheet [data-act=setslot] >> nth=2'); step('taktik/mevki değişti');
   // transfer

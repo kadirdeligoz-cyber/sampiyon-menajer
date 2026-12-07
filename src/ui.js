@@ -60,6 +60,11 @@ function playerStatus(p) {
   if (p.inj > 0) t.push(`<span class="tag bad">Sakat ${p.inj}h</span>`);
   if (p.ban > 0) t.push(`<span class="tag bad">Cezalı ${p.ban}</span>`);
   if (p.listed) t.push('<span class="tag warn">Satışta</span>');
+  if (p.team === G().userTeam) {
+    if (p.wantsOut) t.push('<span class="tag bad">Ayrılmak istiyor</span>');
+    else if (p.complaint) t.push('<span class="tag warn">Mutsuz</span>');
+    if (p.promise) t.push('<span class="tag info">Söz verildi</span>');
+  }
   if (p.contract === 1 && p.team === G().userTeam) t.push('<span class="tag warn">Söz. bitiyor</span>');
   return t.join(' ');
 }
@@ -82,7 +87,7 @@ function go(screen, params, opts) {
 }
 function back() { const p = S.stack.pop(); if (p) { S.screen = p[0]; S.params = p[1]; render(); } else go('hub', {}, { reset: true }); }
 const TABS = [['hub', 'Kulüp', 'club'], ['squad', 'Kadro', 'squad'], ['tactics', 'Taktik', 'tactic'], ['transfer', 'Transfer', 'transfer'], ['table', 'Lig', 'league']];
-const TAB_OF = { hub: 'hub', squad: 'squad', player: 'squad', tactics: 'tactics', transfer: 'transfer', table: 'table', fixtures: 'table', prematch: 'hub', result: 'hub', finance: 'hub', youth: 'hub', cup: 'hub' };
+const TAB_OF = { hub: 'hub', squad: 'squad', player: 'squad', tactics: 'tactics', transfer: 'transfer', table: 'table', fixtures: 'table', prematch: 'hub', result: 'hub', finance: 'hub', youth: 'hub', cup: 'hub', training: 'hub' };
 
 function render() {
   const sc = SCREENS[S.screen]; const out = sc(S.params) || {};
@@ -157,8 +162,8 @@ SCREENS.hub = () => {
     right: `<button class="iconbtn" data-act="menu" aria-label="Menü">☰</button>`,
     html: `
     <div class="card"><div class="row">${crest(t, 56)}<div class="grow"><div class="big">${pos}.</div><div class="small mut">${row.pts} puan · ${row.w}G ${row.d}B ${row.l}M · Averaj ${row.gf - row.ga >= 0 ? '+' : ''}${row.gf - row.ga}</div><div class="small">${row.form.map(x => `<span class="tag ${x === 'G' ? 'good' : x === 'M' ? 'bad' : ''}">${x}</span>`).join(' ')}</div></div></div>
-      <div class="kv"><div><span>Transfer bütçesi</span><b>${M(t.transferBudget)}</b></div><div><span>Maaş (haftalık)</span><b>${M(CM.wageBill(t))} / ${M(t.wageBudget)}</b></div><div><span>Yönetim hedefi</span><b>${b.target} <span class="mut small">(≤${b.pos}.)</span></b></div><div><span>Kulüp itibarı</span><b>${stars(t.rep)}</b></div></div>
-      <div class="btns"><button class="btn sm" data-act="go" data-s="finance">Bütçe</button><button class="btn sm" data-act="go" data-s="youth">Altyapı</button>${(g.cups || []).length || g.superCup ? '<button class="btn sm" data-act="go" data-s="cup">Kupalar</button>' : ''}</div>
+      <div class="kv"><div><span>Transfer bütçesi</span><b>${M(t.transferBudget)}</b></div><div><span>Maaş (haftalık)</span><b>${M(CM.wageBill(t))} / ${M(t.wageBudget)}</b></div><div><span>Yönetim hedefi</span><b>${b.target} <span class="mut small">(≤${b.pos}.)</span></b></div><div><span>Kulüp itibarı</span><b>${stars(t.rep)}</b></div><div><span>Soyunma odası</span><b>${CM.teamHarmony(t).label}</b></div><div><span>Antrenman</span><b>${CM.trainingOf(t).name}</b></div></div>
+      <div class="btns"><button class="btn sm" data-act="go" data-s="finance">Bütçe</button><button class="btn sm" data-act="go" data-s="youth">Altyapı</button><button class="btn sm" data-act="go" data-s="training">Antrenman</button>${(g.cups || []).length || g.superCup ? '<button class="btn sm" data-act="go" data-s="cup">Kupalar</button>' : ''}</div>
       ${CM.cupStatus(t.id) ? `<div class="small mut" style="margin-top:6px">🏆 Türkiye Kupası: <b class="${CM.cupStatus(t.id) === 'Elendi' ? 'bad' : 'acc'}">${CM.cupStatus(t.id)}</b></div>` : ''}</div>
     ${boardCard}
     ${next}
@@ -194,7 +199,36 @@ SCREENS.player = ({ id }) => {
     <div class="card"><div class="attrs">${grp('Teknik', CM.ATTRS.technical)}${grp(isGK ? 'Kalecilik' : 'Mental', isGK ? CM.ATTRS.goalkeeping : CM.ATTRS.mental)}${grp('Fiziksel', CM.ATTRS.physical)}${grp(isGK ? 'Mental' : 'Kalecilik', isGK ? CM.ATTRS.mental : CM.ATTRS.goalkeeping)}</div></div>
     <div class="card"><h2>Pozisyon uyumu</h2><div class="row wrap" style="gap:6px">${CM.POS.filter(x => x !== 'GK' || isGK).map(x => { const v = Math.round(CM.slotRating(p, x)); return `<span class="tag" style="font-size:12px">${CM.POS_TR[x]} <b class="${v >= abv - 3 ? 'good' : v >= abv * 0.8 ? 'warn' : 'bad'}">${v}</b></span>`; }).join('')}</div></div>
     <div class="card"><h2>Bu sezon</h2><div class="kv"><div><span>Maç</span><b>${p.st.apps}</b></div><div><span>Gol / Asist</span><b>${p.st.goals} / ${p.st.assists}</b></div><div><span>Ort. puan</span><b>${p.st.rN ? CM.avgRating(p).toFixed(2) : '-'}</b></div><div><span>Kart (S/K)</span><b>${p.st.yc} / ${p.st.rc}</b></div><div><span>Kariyer maç</span><b>${p.career.apps}</b></div><div><span>Kariyer gol</span><b>${p.career.goals}</b></div></div></div>
+    ${mine ? moraleCard(p) : ''}
     ${actions}` };
+};
+function moraleCard(p) {
+  if (!p.role) { const t = userTeam(), roles = CM.squadRoles(t); t.players.forEach(id => { G().players[id].role = roles[id]; }); }
+  const r = CM.ptRatio(p); const exp = CM.ROLE_EXPECT[p.role || 'İlk 11'];
+  const pct = x => x == null ? '-' : '%' + Math.round(x * 100);
+  const state = p.wantsOut ? '<span class="bad">Transfer talep etti</span>' : p.complaint ? '<span class="warn">Oynama süresinden şikâyetçi</span>' : '<span class="good">Memnun</span>';
+  return `<div class="card"><h2>Moral ve rol</h2>
+    <div class="kv"><div><span>Kadro rolü</span><b>${esc(p.role || '-')}</b></div><div><span>Moral</span><b>${CM.moraleLabel(p.morale)} <span class="mut small">(${Math.round(p.morale)})</span></b></div>
+      <div><span>Beklediği süre</span><b>${pct(exp)}</b></div><div><span>${(p.pt || []).length ? 'Son ' + p.pt.length + ' maç' : 'Oynama süresi'}</span><b class="${r != null && r < exp - 0.15 ? 'bad' : 'good'}">${pct(r)}</b></div></div>
+    <div class="small" style="margin:8px 0">Durum: ${state}${p.promise ? ` · Söz: ${p.promise.until}. haftanın sonuna kadar maçların %${Math.round(p.promise.need * 100)}'inde oynayacak` : ''}</div>
+    <div class="btns">${p.complaint && !p.promise ? `<button class="btn sm pri" data-act="talk" data-k="promise" data-p="${p.id}">Forma sözü ver</button>` : ''}<button class="btn sm" data-act="talk" data-k="praise" data-p="${p.id}">Öv</button><button class="btn sm" data-act="talk" data-k="criticize" data-p="${p.id}">Eleştir</button></div>
+    <div class="tiny mut" style="margin-top:4px">Her oyuncuyla 4 haftada bir görüşebilirsiniz. Tutulmayan söz moral çöküşü ve transfer talebi getirir.</div></div>`;
+}
+
+// Antrenman
+SCREENS.training = () => {
+  const g = G(); const t = userTeam(); const cur = t.training || 'normal';
+  const young = t.players.map(id => g.players[id]).filter(p => p.age <= 23).sort((a, b) => (b.pot - CM.ability(b)) - (a.pot - CM.ability(a)));
+  const inj = t.players.map(id => g.players[id]).filter(p => p.inj > 0);
+  const h = CM.teamHarmony(t);
+  return { title: 'Antrenman', sub: esc(t.name), html: `
+    <h2>Antrenman yoğunluğu</h2>
+    <div class="list">${Object.entries(CM.TRAINING).map(([k, v]) => `<button class="li ${k === cur ? 'me' : ''}" data-act="training" data-k="${k}"><div class="grow"><b>${v.name}</b>${k === cur ? ' <span class="tag good">Seçili</span>' : ''}<div class="small mut">${v.desc}</div><div class="tiny mut">Gelişim ×${v.dev} · Maçta sakatlanma ×${v.inj} · Haftalık toparlanma ${v.rec >= 0 ? '+' : ''}${v.rec}</div></div></button>`).join('')}</div>
+    <div class="card"><div class="kv"><div><span>Soyunma odası</span><b>${h.label} <span class="mut small">(${h.v})</span></b></div><div><span>Mutsuz oyuncu</span><b class="${h.unhappy ? 'warn' : 'good'}">${h.unhappy}</b></div></div>
+      <p class="small mut" style="margin:8px 0 0">Gençler sezon ortasında (${CM.MID_SEASON_DEV + 1}. hafta) ve sezon sonunda gelişir. Gelişimi yaş, potansiyel, oynama süresi, antrenman ve altyapı tesisleri belirler.</p></div>
+    <h2>Gelişim potansiyeli olan gençler</h2>
+    <div class="list">${young.slice(0, 8).map(p => `<button class="li" data-act="player" data-p="${p.id}">${posTag(p.pos)}<div class="grow"><b>${esc(CM.pname(p))}</b><div class="small mut">${p.age} yaş · Potansiyel ${p.pot} · Bu sezon ${p.st.apps} maç</div></div>${ab(CM.ability(p))}</button>`).join('') || '<div class="card mut small">23 yaş altı oyuncu yok.</div>'}</div>
+    ${inj.length ? `<h2>Sakatlar</h2><div class="list">${inj.map(p => `<button class="li" data-act="player" data-p="${p.id}">${posTag(p.pos)}<div class="grow"><b>${esc(CM.pname(p))}</b><div class="small mut">${p.inj} hafta</div></div></button>`).join('')}</div>` : ''}` };
 };
 
 // 7. Taktik
@@ -619,6 +653,8 @@ const ACT = {
   fxw: d => { S.fxWeek = Math.max(0, Math.min(CM.SEASON_WEEKS - 1, S.fxWeek + (+d.d))); render(); },
   lgtab: d => { S.lg = d.l; render(); },
   ttabl: d => { S.tableTab = d.k; render(); },
+  talk: d => { const r = CM.talkTo(+d.p, d.k); toast(r.msg); autosave(); render(); },
+  training: d => { CM.setTraining(d.k); autosave(); render(); toast('Antrenman: ' + CM.TRAINING[d.k].name); },
   budget: d => { const r = CM.budgetTransfer(+d.w); toast(r.msg); if (r.ok) { autosave(); render(); } },
   academy: d => { const r = CM.upgradeAcademy(d.k); toast(r.msg); if (r.ok) { autosave(); render(); } },
   skipweek: () => {

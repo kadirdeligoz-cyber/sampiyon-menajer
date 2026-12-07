@@ -47,3 +47,12 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Pazarlık:** Bonservis 3, sözleşme 4 deneme; ardından 1 revize "son teklif" (biraz daha esnek eşik, sonuç kesin).
 - **Takvim:** 40 hafta. 0. hafta sezon açılışı ve Türkiye Süper Kupası (lig şampiyonu – kupa galibi, aynıysa lig ikincisi; tarafsız saha).
 - **Türkiye Kupası:** 18 Süper Lig + 5 alt lig takımı; itibarı en yüksek 9 kulüp 1. turu oynamaz. 5 tur tek maç eleme (Süper Lig'in boş haftalarında), beraberlikte penaltılar, final tarafsız saha. Kupa golleri lig istatistiğine sayılmaz.
+
+## Oyuncu gelişimi ve moral
+- **Kadro rolü** (Yıldız / İlk 11 / Rotasyon / Yedek / Genç) pozisyona göre ideal 11'den 4 haftada bir hesaplanır; her rolün oynama süresi beklentisi vardır.
+- Son 8 maçtaki oynama süresi beklentinin altında kalırsa moral düşer → **şikâyet** → **transfer talebi** (bonservis ~%15 düşer, teklifler artar).
+- **Görüşme** (4 haftada bir): forma sözü (6 hafta; tutulmazsa transfer talebi), övgü, eleştiri — etkisi form ve kişiliğe bağlı.
+- **Antrenman yoğunluğu**: Hafif / Normal / Yoğun → gençlerin gelişim hızı, maç içi sakatlık riski ve süresi, haftalık toparlanma.
+- **Gelişim**: 21. haftada ve sezon sonunda; yaş, potansiyel, oynama süresi, antrenman ve altyapı tesisleri belirler.
+- **Sakatlık dönüşü**: uzun sakatlık sonrası düşük kondisyon; 29+ yaşta 6+ haftalık sakatlıkta fiziksel kayıp riski.
+- **Soyunma odası** uyumu ortalama moral ve mutsuz oyuncu sayısından hesaplanır; moral maç performansını ±%6 etkiler.

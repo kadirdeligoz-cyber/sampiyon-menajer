@@ -539,7 +539,7 @@ Match.prototype.step = function () {
     this.log(lab, 'flow', att, tpl('build', { T: att.team.name, P: sname(pl.p) }));
   }
   // sakatlık
-  for (const s of [H, A]) if (rnd() < 0.0019) {
+  for (const s of [H, A]) if (rnd() < 0.0019 * trainingOf(s.team).inj) {
     const x = this.pickPlayer(s, x => 1 + (100 - x.cond) / 40);
     if (x && !x.inj) { x.inj = true; this.log(lab, 'injury', s, tpl('inj', { P: pname(x.p) }), { pid: x.p.id }); }
   }
@@ -756,6 +756,7 @@ function applyPlayers(mt, league) {
     const playedIds = new Set();
     for (const x of mt.allMP(s)) {
       const p = x.p; playedIds.add(p.id);
+      pushPT(p, x.start ? 1 : 0.5);
       p.career.apps++; p.career.goals += x.goals;
       if (league) { p.st.apps++; p.st.goals += x.goals; p.st.assists += x.assists; p.st.rSum += x.rating; p.st.rN++; }
       else { p.st.cupApps = (p.st.cupApps || 0) + 1; p.st.cupGoals = (p.st.cupGoals || 0) + x.goals; }
@@ -768,7 +769,7 @@ function applyPlayers(mt, league) {
       if (x.inj) pend.push({ pid: p.id, inj: wpick([1, 1, 2, 2, 3, 4, 6, 9], () => 1) });
       if (mt.motm === x && league) p.st.motm++;
     }
-    for (const pid of s.team.players) if (!playedIds.has(pid)) { const p = G.players[pid]; p.morale = clamp(p.morale - (ability(p) > teamAvgAbility(s.team, 11) ? 2 : 0.5), 5, 100); }
+    for (const pid of s.team.players) if (!playedIds.has(pid)) { const p = G.players[pid]; if (available(p)) pushPT(p, 0); }
   }
 }
 function updTable(L, id, gf, ga) {
@@ -801,16 +802,21 @@ function playWeek(userMatch) {
   // haftalık güncellemeler: önce mevcut ceza/sakatlık sayaçlarını düşür, sonra yenileri uygula
   for (const id in G.players) {
     const p = G.players[id];
-    if (p.ban > 0) p.ban--; if (p.inj > 0) p.inj--;
-    p.cond = Math.min(100, p.cond + 28 + (p.a.stamina - 10) * 0.6);
+    if (p.ban > 0) p.ban--;
+    if (p.inj > 0) { p.inj--; if (p.inj === 0) recoverFromInjury(p); }
+    const tr = p.team && G.teams[p.team] ? trainingOf(G.teams[p.team]) : TRAINING.normal;
+    p.cond = Math.min(100, p.cond + 28 + (p.a.stamina - 10) * 0.6 + tr.rec);
     p.morale += (70 - p.morale) * 0.05;
+    if (p.team && p.age <= 23) { p.trA = (p.trA || 0) + tr.dev; p.trN = (p.trN || 0) + 1; }
   }
   for (const e of G._pending) {
     const p = G.players[e.pid];
     if (e.ban) { p.ban += e.ban; if (p.team === G.userTeam) pushNews(pname(p) + ' ' + e.ban + ' maç cezalı.'); }
-    if (e.inj) { p.inj = Math.max(p.inj, e.inj); if (p.team === G.userTeam) pushNews(pname(p) + ' sakatlandı (' + e.inj + ' hafta).'); }
+    if (e.inj) { const len = Math.round(e.inj * (p.team && G.teams[p.team] ? trainingOf(G.teams[p.team]).injLen : 1)) || 1; p.inj = Math.max(p.inj, len); p.injLen = Math.max(p.injLen || 0, len); if (p.team === G.userTeam) pushNews(pname(p) + ' sakatlandı (' + len + ' hafta).'); }
   }
   delete G._pending;
+  weeklyMorale();
+  if (w === MID_SEASON_DEV) for (const id in G.players) develop(G.players[id], 0.5);
   G.week++;
   weeklyTransfers();
   // değerler
@@ -842,6 +848,7 @@ function askingPrice(p) {
   const t = G.teams[p.team]; const v = valueOf(p); if (!t) return 0;
   let f = isKeyPlayer(p) ? 1.45 : 1.12;
   if (p.listed) f = 0.9;
+  if (p.wantsOut) f *= 0.85; // transfer talep eden oyuncu
   if (p.contract <= 1) f *= 0.85;
   return roundMoney(v * f);
 }
@@ -928,6 +935,7 @@ function doTransfer(p, buyer, fee, wage, years) {
   else G.freeAgents = G.freeAgents.filter(id => id !== p.id);
   buyer.players.push(p.id); buyer.transferBudget -= fee; p.team = buyer.id;
   p.wage = wage; p.contract = years; p.listed = false; p.morale = 75; p.value = valueOf(p);
+  p.pt = []; p.unhappy = 0; p.complaint = false; p.wantsOut = false; p.promise = null;
   if (seller && seller.id !== G.userTeam) autoSelect(seller);
   if (buyer.id !== G.userTeam) autoSelect(buyer);
   else if (seller) autoSelect(seller);
@@ -974,12 +982,12 @@ function weeklyTransfers() {
   // kullanıcıya teklifler
   const u = G.teams[G.userTeam]; if (!u) return;
   for (const pid of u.players) {
-    const p = G.players[pid]; const pr = p.listed ? 0.4 : (isKeyPlayer(p) ? 0.03 : 0.015);
+    const p = G.players[pid]; const pr = p.listed ? 0.4 : p.wantsOut ? 0.25 : (isKeyPlayer(p) ? 0.03 : 0.015);
     if (rnd() < pr) {
       const v = valueOf(p);
       const buyers = teams.filter(t => t.rep >= u.rep - 15 && t.transferBudget > v * 0.9 && t.players.length < 28);
       if (!buyers.length) continue;
-      const b = pick(buyers); const fee = roundMoney(v * (p.listed ? rf(0.75, 1.05) : rf(1.05, 1.4)));
+      const b = pick(buyers); const fee = roundMoney(v * (p.listed || p.wantsOut ? rf(0.75, 1.05) : rf(1.05, 1.4)));
       if (fee > b.transferBudget) continue;
       G.inbox.unshift({ id: G.nextMsg++, type: 'offer', pid, from: b.id, fee, week: G.week, text: b.name + ', ' + pname(p) + ' için ' + fmtMoney(fee) + ' teklif etti.' });
     }
@@ -1091,7 +1099,7 @@ function startNewSeason(newTeamId) {
   for (const id in G.players) {
     const p = G.players[id];
     p.career.seasons++;
-    develop(p);
+    develop(p, 0.5); p.trA = 0; p.trN = 0;
     p.age++;
     if (p.age >= 34 && (rnd() < (p.age - 32) * 0.22 || p.age >= 38)) { retire.push(p); continue; }
     if (p.team) {
@@ -1103,7 +1111,8 @@ function startNewSeason(newTeamId) {
         else { t.players = t.players.filter(x => x !== p.id); if (t.id === G.userTeam) pushNews(pname(p) + ' sözleşmesi bittiği için kulüpten ayrıldı.'); p.team = null; p.contract = 0; G.freeAgents.push(p.id); }
       }
     }
-    p.st = emptyStats(); p.ratings = []; p.form = 6.5; p.cond = 100; p.inj = 0; p.ban = 0; p.ycCount = 0; p.morale = 70; p.listed = false;
+    p.st = emptyStats(); p.ratings = []; p.form = 6.5; p.cond = 100; p.inj = 0; p.ban = 0; p.ycCount = 0; p.listed = false;
+    p.morale = p.wantsOut ? 45 : 70; p.pt = []; p.promise = null; if (!p.wantsOut) { p.unhappy = 0; p.complaint = false; }
     p.value = valueOf(p);
   }
   for (const p of retire) {
@@ -1151,14 +1160,18 @@ function startNewSeason(newTeamId) {
   const b = board();
   pushNews(seasonLabel(G.season) + ' sezonu başladı. Hedef: ' + b.target + ' (en kötü ' + b.pos + '. sıra).' + (b.miss ? ' Yönetim uyarıyor: hedef bu sezon da tutmazsa yollar ayrılacak.' : ''));
 }
-function develop(p) {
+function develop(p, frac) {
+  frac = frac || 1;
   const ab = ability(p); let d = 0;
-  let playFactor = clamp(p.st.apps / 25, 0.3, 1.2);
+  const L = p.team ? leagueOf(p.team) : null; const played = L && L.table[p.team] ? L.table[p.team].p : G.week * 0.9;
+  let playFactor = clamp(p.st.apps / Math.max(4, played * 0.65), 0.3, 1.2);
+  if (p.trN) playFactor *= p.trA / p.trN; // antrenman yoğunluğu (sezon ortalaması)
   if (p.age <= 21 && p.team && G.teams[p.team]) playFactor *= 0.85 + 0.075 * academyOf(G.teams[p.team]).fac;
   if (p.age <= 23) d = (p.pot - ab) * rf(0.15, 0.4) * playFactor;
   else if (p.age <= 28) d = (p.pot - ab) * rf(0.05, 0.3) + rf(-1, 1);
   else if (p.age <= 30) d = rf(-2, 0.5);
   else d = -rf(1.5, 3.5) - (p.age - 31) * 0.8;
+  d *= frac;
   const steps = d / 5; // ölçek 1-20
   const w = ROLE_W[p.pos];
   for (const k of ALL_ATTRS) {
@@ -1176,6 +1189,95 @@ function jobOffers() {
   const all = G.leagues.flatMap(L => L.teams).map(id => G.teams[id]);
   const down = new Set(G.lastSummary && G.phase === 'summary' ? G.lastSummary.leagues.flatMap(l => l.relegated) : []);
   return all.filter(t => t.id !== cur.id && !down.has(t.id) && t.rep <= cur.rep + 6).sort((a, b) => b.rep - a.rep).slice(0, 8);
+}
+
+// ---------------------------------------------------------------- MORAL, OYNAMA SÜRESİ, ANTRENMAN
+const TRAINING = {
+  light: { name: 'Hafif', dev: 0.85, inj: 0.75, injLen: 0.9, rec: 6, desc: 'Daha hızlı toparlanma, daha az sakatlık; gençler daha yavaş gelişir.' },
+  normal: { name: 'Normal', dev: 1, inj: 1, injLen: 1, rec: 0, desc: 'Dengeli program.' },
+  heavy: { name: 'Yoğun', dev: 1.2, inj: 1.4, injLen: 1.15, rec: -6, desc: 'Gençler daha hızlı gelişir; yorgunluk ve sakatlık riski artar.' },
+};
+function trainingOf(t) { return TRAINING[(t && t.training) || 'normal']; }
+function setTraining(k) { if (!TRAINING[k]) return false; G.teams[G.userTeam].training = k; pushNews('Antrenman programı: ' + TRAINING[k].name + '.'); return true; }
+const MID_SEASON_DEV = 20;
+const ROLE_EXPECT = { 'Yıldız': 0.8, 'İlk 11': 0.6, 'Rotasyon': 0.3, 'Yedek': 0.08, 'Genç': 0.1 };
+function squadRoles(t) {
+  // Oyuncunun kendini gördüğü rol: mevkiye göre en iyi ilk 11 (sakatlar dahil), en iyi 3'ü yıldız; sonraki 5 rotasyon
+  const tmp = { id: '_roles', players: t.players, formation: bestFormation(t), lineup: [], bench: [] };
+  const saveInj = t.players.map(id => [id, G.players[id].inj, G.players[id].ban]);
+  saveInj.forEach(([id]) => { G.players[id].inj = 0; G.players[id].ban = 0; });
+  autoSelect(tmp, true);
+  saveInj.forEach(([id, i, bn]) => { G.players[id].inj = i; G.players[id].ban = bn; });
+  const xi = tmp.lineup.filter(Boolean); const out = {};
+  const stars = xi.slice().sort((x, y) => ability(G.players[y]) - ability(G.players[x])).slice(0, 3);
+  xi.forEach(id => out[id] = stars.includes(id) ? 'Yıldız' : 'İlk 11');
+  tmp.bench.forEach(id => { if (!out[id]) out[id] = G.players[id].age <= 20 ? 'Genç' : 'Rotasyon'; });
+  t.players.forEach(id => { const p = G.players[id]; if (!out[id] || (p.pos === 'GK' && !xi.includes(id))) out[id] = p.age <= 20 ? 'Genç' : 'Yedek'; });
+  return out;
+}
+function pushPT(p, v) { (p.pt || (p.pt = [])).push(v); if (p.pt.length > 8) p.pt.shift(); }
+function ptRatio(p) { return p.pt && p.pt.length ? p.pt.reduce((a, b) => a + b, 0) / p.pt.length : null; }
+function moraleLabel(m) { return m >= 80 ? 'Çok iyi' : m >= 65 ? 'İyi' : m >= 50 ? 'Normal' : m >= 35 ? 'Düşük' : 'Çok düşük'; }
+function weeklyMorale() {
+  for (const tid in G.teams) {
+    const t = G.teams[tid]; const user = tid === G.userTeam;
+    if (G.week % 4 === 0 || t.players.some(id => !G.players[id].role)) { const roles = squadRoles(t); t.players.forEach(id => G.players[id].role = roles[id]); }
+    const outN = t.players.filter(id => G.players[id].wantsOut).length;
+    for (const id of t.players) {
+      const p = G.players[id];
+      const r = ptRatio(p); if (r == null || p.pt.length < 3) continue;
+      const gap = r - ROLE_EXPECT[p.role];
+      p.morale = clamp(p.morale + (gap < 0 ? gap * 5 : gap * 2) - (p.wantsOut ? 0 : outN * 0.3), 5, 100);
+      if (p.wantsOut) p.morale = Math.min(p.morale, 45);
+      // şikâyet zinciri: mutsuz (4 hf) -> şikâyet -> transfer talebi (10 hf)
+      if (gap < -0.25 && p.morale < 45 && !p.promise) p.unhappy = (p.unhappy || 0) + 1;
+      else if (gap >= -0.05) p.unhappy = Math.max(0, (p.unhappy || 0) - 2);
+      if (p.unhappy >= 4 && !p.complaint) { p.complaint = true; if (user) pushNews(pname(p) + ' (' + p.role + ') forma şansı bulamadığı için mutsuz; sizinle görüşmek istiyor.'); }
+      if (p.unhappy >= 10 && !p.wantsOut) { p.wantsOut = true; if (user) pushNews(pname(p) + ' transfer talebinde bulundu! Kulüpler teklif yapmaya başlayabilir.'); }
+      if (p.unhappy === 0 && p.complaint && !p.wantsOut) { p.complaint = false; if (user) pushNews(pname(p) + ' oynama süresinden yeniden memnun.'); }
+      // verilen söz
+      if (p.promise && G.week + 1 >= p.promise.until) {
+        const ok = ptRatio(p) >= p.promise.need - 0.1;
+        if (ok) { p.morale = clamp(p.morale + 10, 5, 100); p.unhappy = 0; p.complaint = false; p.wantsOut = false; if (user) pushNews(pname(p) + ': "Hocam sözünüzü tuttunuz."'); }
+        else { p.morale = clamp(p.morale - 25, 5, 100); p.wantsOut = true; p.complaint = true; p.promiseBroken = G.season; if (user) pushNews(pname(p) + ' verdiğiniz sözün tutulmadığını söyledi ve transfer talep etti!'); }
+        p.promise = null;
+      }
+    }
+  }
+}
+// Oyuncuyla görüşme: forma sözü / övgü / eleştiri (oyuncu başına 4 haftada bir)
+function talkTo(pid, kind) {
+  const p = G.players[pid]; if (!p || p.team !== G.userTeam) return { ok: false, msg: 'Yalnızca kendi oyuncularınızla görüşebilirsiniz.' };
+  if (p.talkW != null && G.week - p.talkW < 4 && p.talkS === G.season) return { ok: false, msg: pname(p) + ' ile yakın zamanda görüştünüz (' + (4 - (G.week - p.talkW)) + ' hafta sonra).' };
+  p.talkW = G.week; p.talkS = G.season;
+  if (kind === 'promise') {
+    if (!p.complaint) { p.talkW = null; return { ok: false, msg: pname(p) + ' şu an oynama süresinden şikâyetçi değil.' }; }
+    if (p.promiseBroken === G.season) { p.morale = clamp(p.morale - 5, 5, 100); return { ok: false, msg: pname(p) + ': "Bu sezon bir kez söz verdiniz ve tutmadınız."' }; }
+    const need = Math.min(0.7, ROLE_EXPECT[p.role || 'İlk 11'] + 0.05);
+    p.promise = { until: G.week + 6, need }; p.morale = clamp(p.morale + 15, 5, 100); p.unhappy = Math.floor((p.unhappy || 0) / 2);
+    return { ok: true, msg: pname(p) + ' sözünüze güveniyor. 6 hafta içinde maçların en az %' + Math.round(need * 100) + "'inde oynamalı." };
+  }
+  if (kind === 'praise') {
+    if (p.form >= 6.9) { p.morale = clamp(p.morale + 8, 5, 100); return { ok: true, msg: pname(p) + ' övgünüzden memnun kaldı. (Moral +8)' }; }
+    p.morale = clamp(p.morale - 2, 5, 100); return { ok: false, msg: pname(p) + ' övgünüzü samimi bulmadı; formunun iyi olmadığını biliyor.' };
+  }
+  if (kind === 'criticize') {
+    const strong = (p.a.workrate + p.a.composure) / 2 >= 12.5; // çalışkanlık + soğukkanlılık
+    if (p.form < 6.4 && strong) { p.morale = clamp(p.morale + 4, 5, 100); p.form = Math.min(8, p.form + 0.3); return { ok: true, msg: pname(p) + ' eleştiriyi kabul etti ve daha çok çalışacağını söyledi.' }; }
+    p.morale = clamp(p.morale - 10, 5, 100); return { ok: false, msg: pname(p) + ' eleştirinize tepki gösterdi. (Moral −10)' };
+  }
+  return { ok: false, msg: '?' };
+}
+function recoverFromInjury(p) {
+  const len = p.injLen || 0; p.injLen = 0;
+  if (len >= 3) p.cond = Math.min(p.cond, 55 + ri(0, 10)); // maç kondisyonu düşük döner
+  if (len >= 6 && p.age >= 29 && rnd() < 0.35) { for (const k of ['pace', 'agility', 'stamina']) p.a[k] = clamp(p.a[k] - rf(0.3, 0.8), 1, 20); if (p.team === G.userTeam) pushNews(pname(p) + ' uzun sakatlık sonrası eski hızına kavuşamayabilir.'); }
+  else if (len >= 3 && p.team === G.userTeam) pushNews(pname(p) + ' sakatlıktan döndü; maç kondisyonu düşük.');
+}
+function teamHarmony(t) {
+  const sq = t.players.map(id => G.players[id]); if (!sq.length) return { v: 60, label: 'Normal' };
+  const v = sq.reduce((a, p) => a + p.morale, 0) / sq.length - sq.filter(p => p.wantsOut).length * 2;
+  return { v: Math.round(v), label: v >= 72 ? 'Mükemmel' : v >= 62 ? 'İyi' : v >= 50 ? 'Normal' : v >= 40 ? 'Gergin' : 'Kriz', unhappy: sq.filter(p => p.complaint || p.wantsOut).length };
 }
 
 // ---------------------------------------------------------------- KUPALAR (Türkiye Kupası, Türkiye Süper Kupası)
@@ -1349,7 +1451,8 @@ Object.assign(CM, {
   Match, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
   offerContract, sellToOffer, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,
-  board, BOARD_MAX_MISS, negInfo, weekTies, cupStatus, BUDGET_RATE, budgetTransfer, academyOf, academyCost, upgradeAcademy, academyOutlook, ACADEMY_MAX,
+  board, BOARD_MAX_MISS, negInfo, weekTies, cupStatus,
+  TRAINING, trainingOf, setTraining, squadRoles, ROLE_EXPECT, ptRatio, moraleLabel, talkTo, teamHarmony, MID_SEASON_DEV, BUDGET_RATE, budgetTransfer, academyOf, academyCost, upgradeAcademy, academyOutlook, ACADEMY_MAX,
 });
 if (typeof module !== 'undefined' && module.exports) module.exports = CM; else root.CM = CM;
 })(typeof window !== 'undefined' ? window : globalThis);

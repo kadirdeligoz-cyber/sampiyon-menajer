@@ -199,6 +199,33 @@ t('pazarlık: denemeler bitince 1 son teklif hakkı', () => {
   const dq = CM.contractDemand(q, u); for (let i = 0; i < 4; i++) CM.offerContract(q.id, Math.round(dq.wage * 0.5), dq.years);
   r = CM.offerContract(q.id, Math.round(dq.wage * 0.95), dq.years); assert.strictEqual(r.status, 'signed', r.msg);
 });
+t('moral: kenarda kalan yıldız şikâyet eder, söz tutulmazsa transfer talep eder', () => {
+  const g3 = CM.newGame('Test', 555); const L = g3.leagues[0]; const uid = L.teams[0]; CM.setUserTeam(uid); const u = g3.teams[uid];
+  const roles = CM.squadRoles(u); const star = g3.players[u.players.find(id => roles[id] === 'Yıldız' && g3.players[id].pos !== 'GK')];
+  const bench = () => { CM.autoSelect(u, true); u.lineup = u.lineup.map(id => id === star.id ? u.players.find(x => !u.lineup.includes(x) && !u.bench.includes(x) && g3.players[x].pos !== 'GK' && CM.available(g3.players[x])) : id); u.bench = u.bench.filter(x => x !== star.id); };
+  let w = 0;
+  while (!star.complaint && w < 20) { bench(); CM.playWeek(null); w++; }
+  assert(star.complaint, 'yıldız 20 haftada şikâyet etmedi (moral ' + star.morale.toFixed(0) + ')');
+  console.log('   ' + CM.pname(star) + ' ' + w + '. haftada şikâyet etti, moral ' + Math.round(star.morale));
+  let r = CM.talkTo(star.id, 'promise'); assert(r.ok, r.msg); assert(star.promise);
+  for (let i = 0; i < 6; i++) { bench(); CM.playWeek(null); }
+  assert(star.wantsOut, 'tutulmayan söz transfer talebi getirmeli'); assert(!star.promise);
+  assert(CM.askingPrice(star) < CM.valueOf(star) * 1.45, 'talep eden oyuncu daha ucuz');
+  r = CM.talkTo(star.id, 'praise'); assert(!r.ok || r.ok, 'görüşme'); r = CM.talkTo(star.id, 'praise'); assert(!r.ok && /yakın zamanda/.test(r.msg), 'görüşme bekleme süresi');
+});
+t('moral: düzenli oynayan oyuncu memnun, şikâyet oranı düşük', () => {
+  const all = Object.values(CM.G.players).filter(p => p.team && p.pt && p.pt.length >= 3);
+  const regular = all.filter(p => CM.ptRatio(p) >= 0.8); assert(regular.length > 100);
+  assert(regular.filter(p => p.complaint).length / regular.length < 0.03, 'düzenli oynayanlar şikâyet etmemeli');
+  const rate = all.filter(p => p.wantsOut).length / all.length; assert(rate < 0.05, 'transfer talebi oranı ' + rate.toFixed(3));
+});
+t('antrenman: yoğun program gelişimi hızlandırır, sakatlık riskini artırır; sakatlık dönüşü kondisyon', () => {
+  assert(CM.TRAINING.heavy.dev > 1 && CM.TRAINING.heavy.inj > 1 && CM.TRAINING.light.inj < 1);
+  const G = CM.G; const u = G.teams[G.userTeam]; assert(CM.setTraining('heavy')); assert.strictEqual(CM.trainingOf(u).name, 'Yoğun');
+  const p = G.players[u.players[0]]; p.inj = 1; p.injLen = 6; p.cond = 100; const ag = p.age; p.age = Math.max(ag, 20);
+  CM.playWeek(null); assert(p.inj === 0 && p.cond <= 95, 'uzun sakatlıktan dönen düşük kondisyonla başlamalı (' + p.cond + ')'); p.age = ag;
+  CM.setTraining('normal');
+});
 t('yanlış pozisyon performansı düşürür', () => {
   const p = Object.values(CM.G.players).find(p => p.pos === 'ST');
   assert(CM.slotRating(p, 'ST') > CM.slotRating(p, 'DC') * 1.2);
