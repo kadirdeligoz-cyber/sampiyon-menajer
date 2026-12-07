@@ -88,14 +88,17 @@ const path = require('path');
   await pg.reload(); await click('[data-act=continue]'); await pg.waitForSelector('text=Maç öncesi');
   const wk = await pg.evaluate(() => CM.G.week); if (wk !== 2) errs.push('yükleme sonrası hafta ' + wk); step('kaydet/yükle OK (hafta ' + wk + ')');
   // sezon sonuna kadar hızlı sonuç
-  for (let w = 2; w < 40; w++) {
+  let w, it = 0, euroShots = 0, euroGrp = false;
+  while ((w = await pg.evaluate(() => CM.G.week)) < 40 && it++ < 90) {
     await click('#tabs [data-k=hub]');
+    if (w >= 16 && !euroGrp && await pg.locator('text=⭐').count()) { euroGrp = true; await click('[data-act=go][data-s=cup]'); await shot('04h-avrupa'); await noHScroll('euro'); step('Avrupa: ' + (await pg.locator('#view .acc').first().innerText().catch(() => '-'))); await click('#tabs [data-k=hub]'); }
     const offers = await pg.locator('[data-act=offer][data-y="0"]').count(); if (offers) await click('[data-act=offer][data-y="0"]');
     if (await pg.locator('[data-act=skipweek]').count()) { await click('[data-act=skipweek]'); step('milli ara geçildi (hafta ' + w + ')'); if (w === 8) { await shot('04b-milliara'); await noHScroll('idle'); } continue; }
-    const isCup = await pg.locator('h2:has-text("Türkiye Kupası")').count();
-    await click('text=Maç öncesi'); await click('[data-act=quick]');
+    const isCup = await pg.locator('h2:has-text("Türkiye Kupası")').count(); const isEuro = await pg.locator('h2:has-text("⭐")').count();
+    await click('text=Maç öncesi'); if (isEuro && !euroShots) await shot('10b-avrupa-oncesi'); await click('[data-act=quick]');
+    if (isEuro) { await pg.waitForSelector('[data-act=afterresult]'); if (euroShots++ < 2) await shot('18-avrupa-sonuc-' + euroShots); step('Avrupa maçı (hafta ' + w + '): ' + (await pg.locator('.sc').innerText()) + ' ' + (await pg.locator('.score + div').first().innerText().catch(() => ''))); await click('[data-act=afterresult]'); continue; }
     if (isCup) { await pg.waitForSelector('[data-act=afterresult]'); await shot('17-kupa-sonuc-' + w); step('kupa maçı: ' + (await pg.locator('.sc').innerText()) + ' ' + (await pg.locator('.score + div').first().innerText().catch(() => ''))); } await pg.waitForSelector('[data-act=afterresult]');
-    if (w === 20) { await click('#tabs [data-k=table]'); await shot('13-tablo'); await noHScroll('table'); await click('[data-act=go][data-s=fixtures]'); await shot('14-fikstur'); await click('#tabs [data-k=hub]'); continue; }
+    if (w === 20 && !(await pg.evaluate(() => CM.G.week === 20))) { await click('#tabs [data-k=table]'); await shot('13-tablo'); await noHScroll('table'); await click('[data-act=go][data-s=fixtures]'); await shot('14-fikstur'); await click('#tabs [data-k=hub]'); continue; }
     await click('[data-act=afterresult]');
   }
   if (!(await pg.locator('text=Sezon sonu').count())) { await click('#tabs [data-k=hub]'); }

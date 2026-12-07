@@ -59,7 +59,7 @@ t('kullanıcı takımı seçimi', () => { CM.setUserTeam(g.leagues[4].teams[3]);
 let goals = 0, matches = 0, hw = 0, dr = 0, shots = 0, yc = 0, rc = 0, corners = 0, fouls = 0;
 const t0 = Date.now();
 t('tüm sezon oynanır, puan tabloları güncellenir', () => {
-  for (let w = 0; w < CM.SEASON_WEEKS; w++) {
+  while (g.week < CM.SEASON_WEEKS) {
     const um = CM.prepareUserMatch(); // 18 takımlı ligde milli ara haftalarında null
     while (um && !um.done) um.step();
     CM.playWeek(um);
@@ -146,7 +146,7 @@ t('transfer: teklif, pazarlık, sözleşme, satış', () => {
   r = CM.sellToOffer(999, true); assert.strictEqual(r.status, 'sold', r.msg); assert.notStrictEqual(target.team, u.id);
 });
 t('ikinci sezon da tamamlanır (AI transferleri dahil)', () => {
-  for (let w = 0; w < CM.SEASON_WEEKS; w++) CM.playWeek(null);
+  while (CM.G.week < CM.SEASON_WEEKS) CM.playWeek(null);
   CM.G.leagues.forEach(L => CM.sortedTable(L).forEach(r => assert.strictEqual(r.p, 2 * (L.teams.length - 1))));
   const s = CM.endSeason(); CM.startNewSeason(s.user.relegated ? CM.jobOffers()[0].id : null);
   assert.strictEqual(CM.G.season, 2028);
@@ -427,5 +427,29 @@ t('maaşlar nakit gider: haftalık kasadan düşer, yayın geliri eklenir, maaş
   const cf0 = CM.weeklyCashFlow(u).net; const p = G.players[u.players[0]]; const w0 = p.wage; p.wage += 50000; assert.strictEqual(CM.weeklyCashFlow(u).net, cf0 - 50000); p.wage = w0;
   const r = []; for (const L of G.leagues) for (const id of L.teams) { const t = G.teams[id]; const cf = CM.weeklyCashFlow(t); r.push(CM.wageBill(t) / cf.inc); }
   r.sort((a, b) => a - b); const med = r[r.length >> 1]; assert(med > 0.45 && med < 0.8, 'medyan maaş/gelir ' + med.toFixed(2));
+});
+t('Avrupa kupaları: 2×16 takım, grup + iki ayaklı eleme + final, hafta içi maç, gelir', () => {
+  const gE = CM.newGame('E', 99); const L = gE.leagues.find(l => l.id === 'TUR');
+  const top = L.teams.slice().sort((a, b) => gE.teams[b].rep - gE.teams[a].rep)[0]; CM.setUserTeam(top);
+  assert.strictEqual(gE.euro.length, 2); gE.euro.forEach(c => { assert.strictEqual(c.teams.length, 16); assert.strictEqual(new Set(c.teams).size, 16); c.groups.forEach(g => assert.strictEqual(g.ties.length, 12)); });
+  assert(!gE.euro[0].teams.some(id => gE.euro[1].teams.includes(id)), 'bir takım iki kupada');
+  assert(gE.euro[0].teams.includes(top), 'TUR lideri ŞL\'de');
+  const b0 = gE.teams[top].transferBudget; let mids = 0, euroMatches = 0;
+  while (gE.week < CM.SEASON_WEEKS) {
+    const um = CM.prepareUserMatch(); if (um) while (!um.done) um.step();
+    const r = CM.playWeek(um); if (r && r.midweek) { mids++; assert(gE.lastUserMatch.cup && gE.lastUserMatch.cup.euro); const f = CM.userFixture(); assert(!f || !f.euro, 'aynı hafta ikinci kez Avrupa maçı'); }
+  }
+  assert(mids >= 6, 'hafta içi maç ' + mids);
+  for (const c of gE.euro) {
+    assert(c.winner && c.runnerUp && c.winner !== c.runnerUp, c.name + ' şampiyon');
+    c.groups.forEach(g => CM.euroGroupTable(g).forEach(r => assert.strictEqual(r.p, 6)));
+    assert.strictEqual(c.ko[0].pairs.length, 4); assert.strictEqual(c.ko[1].pairs.length, 2); assert.strictEqual(c.ko[2].pairs.length, 1);
+    c.ko[0].pairs.forEach(p => { assert(p.legs.length === 2 && p.legs.every(l => l.hg != null)); assert([p.a, p.b].includes(p.win)); });
+    console.log('   ' + c.name + ': ' + gE.teams[c.winner].name + ' (final: ' + gE.teams[c.ko[2].pairs[0].legs[0].h].name + ' ' + c.ko[2].pairs[0].legs[0].hg + '-' + c.ko[2].pairs[0].legs[0].ag + ' ' + gE.teams[c.ko[2].pairs[0].legs[0].a].name + ')');
+  }
+  assert(gE.fin.euro >= 15e6, 'ŞL geliri ' + gE.fin.euro);
+  const s = CM.endSeason(); assert.strictEqual(s.euro.length, 2); CM.startNewSeason(s.user.sacked ? CM.jobOffers()[0].id : null);
+  assert.strictEqual(gE.euro.length, 2); assert(!gE.euro[0].groups[0].ties[0].hg && gE.euro[0].groups[0].ties[0].hg !== 0);
+  const tur = s.leagues.find(l => l.id === 'TUR'); assert(gE.euro[0].teams.includes(tur.table[0].id), 'yeni sezon: TUR şampiyonu ŞL');
 });
 process.exit(fails ? 1 : 0);

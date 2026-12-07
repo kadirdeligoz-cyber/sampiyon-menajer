@@ -87,3 +87,26 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Yayın ve ticari gelir** (haftalık): itibarla artan pay + ligin eşit dağıtılan havuzu. Ligdeki medyan maaş/gelir oranı ≈ %60; Real Madrid, Barcelona, Galatasaray gibi yüksek bordrolu kulüpler başlangıçta zararda.
 - **Sıralama ödülü** ligin ortalama gelir tabanına orantılı (şampiyon ≈ %55, son ≈ %3); yapay zekâ kasalarının sezonlar içinde şişmesi engellendi. Ekside kalan yapay zekâ kulübünün kasasını sezon başında sahibi kapatır.
 - Bütçe ekranı: tahmini haftalık net, sezonluk gelir tablosunda maaşlar ve maaş/gelir oranı. Maaş sınırı aktarımı: +€1/hf sınır = €20 kasa, −€1/hf = +€10.
+
+## Avrupa kupaları
+- **Şampiyonlar Ligi** ve **Avrupa Ligi**, 16'şar takım. Katılım geçen sezon lig sıralamasına göre; ilk sezonda kulüp itibarı sırası kullanılır (gerçek 2025-26 sıralaması değil):
+
+  | Lig | Şampiyonlar Ligi | Avrupa Ligi |
+  |---|---|---|
+  | ENG | 1-4 | 5-7 |
+  | ESP | 1-4 | 5-7 |
+  | ITA | 1-3 | 4-6 |
+  | GER | 1-3 | 4-6 |
+  | TUR | 1-2 | 3-6 |
+
+- **Format**: 4 torbalı kura (aynı ülkeden takımlar mümkünse ayrı gruplarda) → 4 grup, çift devre (5-15. haftalar) → ilk 2 çeyrek finale çıkar; grup birincisi, başka gruptan bir grup ikincisiyle eşleşir. Çeyrek ve yarı final iki maç (beraberlikte penaltı), final tarafsız sahada tek maç (37. hafta).
+- **Hafta içi maç**: Avrupa maçı haftanın lig/kupa maçından önce oynanır. Aynı hafta iki maç olduğu için kondisyon ve rotasyon önem kazanır; hafta ortasında kısmi toparlanma olur. Avrupa'da görülen kart cezaları lige taşınmaz, sakatlıklar taşınır.
+- **Gelir**: katılım payı, galibiyet ve beraberlik primi, tur primleri, şampiyonluk primi ve Avrupa gecesi bilet geliri. Tutarlar gerçek UEFA dağıtımına yakın, ama kesin rakamlar değil:
+
+  | Kalem | Şampiyonlar Ligi | Avrupa Ligi |
+  |---|---|---|
+  | Katılım | €15M | €4,3M |
+  | Galibiyet | €2,1M | €0,45M |
+
+  Bu tutarlar Türk kulüpleri için bütçe dengesini değiştirir.
+- **Yönetim, taraftar ve itibar**: tur atlamak yönetimin güvenini ve taraftar memnuniyetini artırır. Şampiyonluk itibarı artırır ve kupa sayısına eklenir.
