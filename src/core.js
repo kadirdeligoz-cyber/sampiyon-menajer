@@ -1904,9 +1904,9 @@ function setupCups(prev) {
   const cup = { id: 'TRK', name: 'Türkiye Kupası', rounds: names.map((n, i) => ({ name: n, w: weeks[weeks.length - nRounds + i], ties: [] })), alive: entrants.slice(), byes, winner: null, runnerUp: null };
   if (cup.rounds.some(r => r.w == null)) return; // takvimde yer yoksa kupa oynanmaz
   G.cups.push(cup); drawRound(cup, 0);
-  // Süper Kupa: lig şampiyonu - kupa galibi (aynı takımsa lig ikincisi); ilk sezon veri dosyasındaki eşleşme
+  // Süper Kupa: lig şampiyonu - kupa galibi (aynı takımsa ya da kupa galibi ligde değilse lig ikincisi); ilk sezon veri dosyasındaki eşleşme
   let pair = null;
-  if (prev) { const c = prev.league.champion; const w = prev.cupWinner && prev.cupWinner !== c ? prev.cupWinner : prev.league.second; pair = [c, w]; }
+  if (prev) { const c = prev.league.champion; const w = prev.cupWinner && prev.cupWinner !== c && TL.teams.includes(prev.cupWinner) ? prev.cupWinner : prev.league.second; pair = [c, w]; }
   else { const D = REAL_DATA.find(d => d.id === 'TUR'); const nm = (D && D.superCup) || []; pair = nm.map(n => Object.keys(G.teams).find(id => G.teams[id].name === n)); }
   if (pair && pair[0] && pair[1] && TL.teams.includes(pair[0]) && TL.teams.includes(pair[1]))
     G.superCup = { id: 'TSK', name: 'Türkiye Süper Kupası', w: 0, ties: [mkTie(pair[0], pair[1], 'Türkiye Süper Kupası', 'Final', true)], winner: null };

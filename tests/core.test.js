@@ -114,7 +114,7 @@ t('yeni sezon: küme düşme/yükselme, yaşlanma, yeni fikstür', () => {
   g.leagues.forEach(L => { assert.strictEqual(L.teams.length, SIZES[L.id]); assert.strictEqual(L.fixtures.length, CM.SEASON_WEEKS); });
   relegated.forEach(id => assert(!g.leagues.some(L => L.teams.includes(id)), 'düşen hâlâ ligde'));
   const sc = g.superCup.ties[0]; const tur = summary.leagues.find(l => l.id === 'TUR'); const cw = summary.cups.find(c => c.id === 'TRK').winner;
-  assert.strictEqual(sc.h, tur.champion, 'süper kupa: lig şampiyonu'); assert.strictEqual(sc.a, cw !== tur.champion ? cw : tur.second, 'süper kupa: kupa galibi / lig ikincisi');
+  assert.strictEqual(sc.h, tur.champion, 'süper kupa: lig şampiyonu'); const TL = g.leagues.find(L => L.id === 'TUR'); assert.strictEqual(sc.a, cw !== tur.champion && TL.teams.includes(cw) ? cw : tur.second, 'süper kupa: kupa galibi / lig ikincisi');
   assert.strictEqual(new Set(g.leagues.flatMap(L => L.teams)).size, 96);
   const aged = Object.values(g.players).filter(p => agesBefore[p.id] !== undefined);
   assert(aged.every(p => p.age === agesBefore[p.id] + 1));
@@ -290,7 +290,7 @@ t('kiralık + opsiyon: opsiyon bedeli istenen bedelin altındaysa karşı teklif
   assert.strictEqual(p.team, U().id); assert(!p.loan && p.contract >= 1);
 });
 t('kiralığa çıkarma: listeye konan oyuncuya kiralık teklif gelir, kabul edilince gider', () => {
-  const p = CM.G.players[U().players.find(id => !CM.G.players[id].loan && CM.ability(CM.G.players[id]) < 62 && CM.G.players[id].pos !== 'GK')];
+  const p = U().players.map(id => CM.G.players[id]).filter(q => !q.loan && q.pos !== 'GK').sort((a, b) => CM.ability(a) - CM.ability(b))[0];
   assert(CM.loanListToggle(p.id) && p.loanListed);
   let m; CM.G.week = 1; for (let i = 0; i < 40 && !m; i++) { CM.G.inbox = []; CM.weeklyTransfers(); m = CM.G.inbox.find(x => x.type === 'loan' && x.pid === p.id); }
   assert(m, 'kiralık teklifi gelmeli');
@@ -316,7 +316,7 @@ t('takip listesi', () => { const p = target(() => true); assert(CM.toggleShortli
 t('sezon geçişi: taksit borcu yeni sezonda ödenir', () => {
   const debt = CM.G.payables.slice(); const tot = debt.filter(x => x.from === U().id && x.due === CM.G.season + 1).reduce((s, x) => s + x.amount, 0);
   while (CM.G.week < CM.SEASON_WEEKS) CM.playWeek(null);
-  CM.endSeason(); const b = U().transferBudget; CM.startNewSeason(null);
+  const sm = CM.endSeason(); const b = U().transferBudget; CM.startNewSeason(sm && sm.user && (sm.user.relegated || sm.user.sacked) ? CM.jobOffers()[0].id : null);
   assert(tot > 0); assert(!CM.G.payables.some(x => x.due < CM.G.season)); void b;
   assert(!Object.values(CM.G.players).some(p => p.loan), 'tüm kiralıklar dönmeli');
 });

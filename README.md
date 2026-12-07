@@ -29,11 +29,13 @@ node tests/e2e.js
 
 ## Gerçek veri (2026-27)
 - `src/data/ENG.js, ESP.js, ITA.js, GER.js, TUR.js`: lig başına bir dosya, elle düzenlenebilir.
-- Takım satırı: `[ad, kısa ad, renk1, renk2, itibar(0-100), "oyuncular"]`.
+- Takım satırı: `[ad, kısa ad, renk1, renk2, itibar(0-100), "oyuncular", stadyum kapasitesi?]` (7. alan isteğe bağlı).
 - Oyuncu: `Ad Soyad,MEVKİ,yaş,yetenek(1-100),ülke` — `;` ile ayrılır. Mevkiler: GK DR DC DL DM MR MC ML AMR AMC AML ST.
 - `pool`: alt lig havuzu (son sezon küme düşenler + adaylar); kadroları üretilir.
 - 22 oyuncudan az kadrolar eksik mevkilerde kurgusal oyuncularla tamamlanır. Altyapı ve serbest oyuncular kurgusaldır.
-- Kadrolar 2025-26 sezon sonu bilgisine dayanır; yaz 2026 transferleri eksik olabilir. Yetenek puanları tahmindir.
+- **Süper Lig**: 18 kulübün kadrosu Eylül 2026 güncel kadrolarına göre (yaz 2026 transferleri, yükselen Erzurumspor / Amed / Çorum dahil), gerçek stadyum kapasiteleriyle. Kaynak: Wikipedia kulüp ve oyuncu sayfaları (kadro, uyruk, doğum tarihi, mevki); Erzurumspor için Transfermarkt kadro ekranı (yaş, mevki, piyasa değeri). Kadrolar oyunun sınırına göre en fazla 25 oyuncuya kısaltılır (en düşük altyapı oyuncuları çıkarılır).
+  - Önceki veride olan oyuncuların yetenekleri korunur. Yeni oyuncuların yetenekleri **tahmindir**: tanınan oyuncular elle; diğerleri yaşa göre ayarlanıp kulübün ilk 16 ortalaması Transfermarkt 26/27 ortalama piyasa değerine (`66 + 3,2·log2(ort. değer, Mn €)`) yaklaşacak şekilde kalibre edilir.
+  - Süper Lig'e transfer olan diğer lig oyuncuları (ör. Salah, Vlahović, Leão, Lukaku) eski kulüplerinden çıkarıldı. Diğer dört ligin kadroları 2025-26 sezon sonu bilgisine dayanır; yaz 2026 transferleri eksik olabilir.
 - Almanya ve Türkiye 18 takım (34 maç); 38 haftalık takvimde 4 milli ara haftası vardır.
 - Logolar kullanılmaz; armalar kulüp renklerinden üretilen genel şekillerdir.
 
