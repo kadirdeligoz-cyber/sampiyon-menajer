@@ -21,6 +21,11 @@ const path = require('path');
   await click('[data-act=pickteam] >> nth=4'); await shot('03b-takim');
   await click('[data-act=confirmteam]');
   await pg.waitForSelector('text=Maç öncesi'); await shot('04-kulup'); await noHScroll('hub'); step('kulüp seçildi');
+  await click('[data-act=go][data-s=finance]'); await shot('04c-butce'); await noHScroll('finance');
+  if (await pg.locator('[data-act=budget]').count()) { await click('[data-act=budget] >> nth=0'); step('bütçe: ' + (await pg.locator('#toast').innerText().catch(() => ''))); }
+  await click('[data-act=back]'); await click('[data-act=go][data-s=youth]'); await shot('04d-altyapi'); await noHScroll('youth');
+  if (await pg.locator('[data-act=academy]:not([disabled])').count()) { await click('[data-act=academy]:not([disabled]) >> nth=0'); step('altyapı: ' + (await pg.locator('#toast').innerText().catch(() => ''))); }
+  await click('#tabs [data-k=hub]');
   await click('#tabs [data-k=squad]'); await shot('05-kadro'); await noHScroll('squad');
   await click('[data-act=player]'); await shot('06-oyuncu'); await noHScroll('player');
   await click('#tabs [data-k=tactics]'); await click('[data-act=form][data-f="4-3-3"]'); await shot('07-taktik'); await noHScroll('tactics');

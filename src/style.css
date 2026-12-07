@@ -154,3 +154,5 @@ table.t td.pts { font-weight: 700; color: var(--fg); }
 .big { font: 700 28px/1 var(--f-disp); font-variant-numeric: tabular-nums; }
 .honour { display: grid; grid-template-columns: 22px 1fr; gap: 4px 8px; font-size: 14px; align-items: center; }
 @media (prefers-reduced-motion: no-preference) { .ev.goal { animation: flash .9s ease-out 1; } @keyframes flash { from { background: rgba(242,179,61,.5); } } }
+
+.lv{display:inline-flex;gap:3px}.lv i{width:10px;height:18px;border-radius:2px;background:var(--line)}.lv i.on{background:var(--acc)}

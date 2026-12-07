@@ -2,7 +2,7 @@
 const assert = require('assert');
 const CM = require('../src/core.js');
 let fails = 0;
-function t(name, fn) { try { fn(); console.log('✔', name); } catch (e) { fails++; console.log('✘', name, '\n   ', e.message); } }
+function t(name, fn) { try { fn(); console.log('✔', name); } catch (e) { fails++; console.log('✘', name, '\n   ', e.message, process.env.DBG ? e.stack : ''); } }
 
 const g = CM.newGame('Test', 4242);
 const SIZES = { ENG: 20, ESP: 20, ITA: 20, GER: 18, TUR: 18 };
@@ -141,6 +141,53 @@ t('ikinci sezon da tamamlanır (AI transferleri dahil)', () => {
   const s = CM.endSeason(); CM.startNewSeason(s.user.relegated ? CM.jobOffers()[0].id : null);
   assert.strictEqual(CM.G.season, 2028);
   console.log('   transfer kaydı: ' + (CM.G.transfers || []).length + ' hareket');
+});
+t('bütçe aktarımı: transfer ↔ maaş (asimetrik oran)', () => {
+  const G = CM.G; const u = G.teams[G.userTeam]; const R = CM.BUDGET_RATE;
+  u.transferBudget = 10e6; const wb = u.wageBudget;
+  let r = CM.budgetTransfer(50000); assert(r.ok, r.msg); assert.strictEqual(u.wageBudget, wb + 50000); assert.strictEqual(u.transferBudget, 10e6 - 50000 * R.toWage);
+  r = CM.budgetTransfer(1e6); assert(!r.ok, 'yetersiz bütçe reddedilmeli');
+  u.wageBudget = CM.wageBill(u) + 20000; const tb = u.transferBudget;
+  r = CM.budgetTransfer(-20000); assert(r.ok, r.msg); assert.strictEqual(u.transferBudget, tb + 20000 * R.toTransfer);
+  r = CM.budgetTransfer(-1000); assert(!r.ok, 'boş maaş alanı yokken reddedilmeli');
+  assert(R.toWage > R.toTransfer, 'gidip gelerek para üretilememeli');
+});
+t('altyapı yatırımı: seviye, maliyet, genç sayısı ve büyük yetenek', () => {
+  const G = CM.G; const u = G.teams[G.userTeam]; const ac = CM.academyOf(u);
+  u.transferBudget = 500e6; const before = ac.fac; const cost = CM.academyCost(u, 'fac');
+  let r = CM.upgradeAcademy('fac'); assert(r.ok, r.msg); assert.strictEqual(ac.fac, before + 1); assert.strictEqual(u.transferBudget, 500e6 - cost);
+  while (ac.fac < CM.ACADEMY_MAX) CM.upgradeAcademy('fac'); while (ac.scout < CM.ACADEMY_MAX) CM.upgradeAcademy('scout');
+  assert(!CM.upgradeAcademy('fac').ok, 'üst seviyede yükseltme olmamalı');
+  const o = CM.academyOutlook(u); assert.deepStrictEqual(o.perYear, [4, 5]); assert(o.starChance >= 20);
+  const ids = new Set(u.players); let s; try { s = CM.endSeason(); } catch (e) { console.log(e.stack.split('\n').slice(0,4).join('\n')); throw e; } CM.startNewSeason(s.user.sacked ? CM.jobOffers()[0].id : null);
+  if (CM.G.userTeam === u.id) { const yth = u.players.filter(id => !ids.has(id) && CM.G.players[id].yth === u.id); assert(yth.length >= 4, 'genç sayısı ' + yth.length); console.log('   altyapı (5/5): ' + yth.map(id => CM.ability(CM.G.players[id]) + '/' + CM.G.players[id].pot).join(', ')); }
+});
+t('yönetim: hedef üst üste 2 sezon tutmazsa kovulma', () => {
+  const g2 = CM.newGame('Test', 777);
+  const L = g2.leagues[0]; const top = CM.sortedTable(L)[0].id; // puansız tabloda alfabetik ilk -> küme düşmez
+  CM.setUserTeam(top); CM.board().pos = 0; // tutturulamaz hedef
+  let s = CM.endSeason(); assert.strictEqual(s.user.met, false); assert.strictEqual(s.user.miss, 1); assert.strictEqual(s.user.sacked, false);
+  CM.startNewSeason(null); assert.strictEqual(CM.board().miss, 1, 'uyarı sonraki sezona taşınmalı'); CM.board().pos = 0;
+  s = CM.endSeason(); assert.strictEqual(s.user.miss, 2); assert.strictEqual(s.user.sacked, true); assert.strictEqual(s.user.reason, 'target');
+  CM.startNewSeason(CM.jobOffers()[0].id); assert.strictEqual(CM.board().miss, 0, 'yeni kulüpte sayaç sıfırlanmalı');
+  CM.board().pos = 99; s = CM.endSeason(); assert(s.user.met && !s.user.sacked);
+});
+t('pazarlık: denemeler bitince 1 son teklif hakkı', () => {
+  const G = CM.G; CM.G.week = 0; const u = G.teams[G.userTeam]; u.transferBudget = 500e6; u.wageBudget = CM.wageBill(u) + 5e6;
+  const p = Object.values(G.players).find(x => x.team && x.team !== u.id && G.teams[x.team].tier === 1 && !CM.isKeyPlayer(x) && G.teams[x.team].players.length > 19 && CM.ability(x) < CM.teamAvgAbility(u, 11));
+  const ask = CM.askingPrice(p);
+  for (let i = 0; i < 3; i++) assert.notStrictEqual(CM.bidForPlayer(p.id, Math.round(ask * 0.3)).status, 'accepted');
+  assert(CM.negInfo(p.id, 'bid').final, 'son teklif hakkı olmalı');
+  let r = CM.bidForPlayer(p.id, Math.round(ask * 0.95)); assert.strictEqual(r.status, 'accepted', r.msg);
+  const d = CM.contractDemand(p, u);
+  for (let i = 0; i < 4; i++) assert.notStrictEqual(CM.offerContract(p.id, Math.round(d.wage * 0.5), d.years).status, 'signed');
+  assert(CM.negInfo(p.id, 'ct').final);
+  r = CM.offerContract(p.id, Math.round(d.wage * 0.85), d.years); assert.strictEqual(r.status, 'rejected'); assert(CM.negInfo(p.id, 'ct').closed, 'son teklif reddedilince kapanmalı');
+  // ikinci oyuncu: son teklif kabul
+  const q = Object.values(G.players).find(x => x !== p && x.team && x.team !== u.id && G.teams[x.team].tier === 1 && !CM.isKeyPlayer(x) && G.teams[x.team].players.length > 19 && CM.ability(x) < CM.teamAvgAbility(u, 11));
+  assert.strictEqual(CM.bidForPlayer(q.id, CM.askingPrice(q)).status, 'accepted');
+  const dq = CM.contractDemand(q, u); for (let i = 0; i < 4; i++) CM.offerContract(q.id, Math.round(dq.wage * 0.5), dq.years);
+  r = CM.offerContract(q.id, Math.round(dq.wage * 0.95), dq.years); assert.strictEqual(r.status, 'signed', r.msg);
 });
 t('yanlış pozisyon performansı düşürür', () => {
   const p = Object.values(CM.G.players).find(p => p.pos === 'ST');
