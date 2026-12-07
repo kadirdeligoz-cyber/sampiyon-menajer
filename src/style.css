@@ -156,3 +156,4 @@ table.t td.pts { font-weight: 700; color: var(--fg); }
 @media (prefers-reduced-motion: no-preference) { .ev.goal { animation: flash .9s ease-out 1; } @keyframes flash { from { background: rgba(242,179,61,.5); } } }
 
 .lv{display:inline-flex;gap:3px}.lv i{width:10px;height:18px;border-radius:2px;background:var(--line)}.lv i.on{background:var(--acc)}
+.chips.wrapc { flex-wrap: wrap; overflow: visible; }

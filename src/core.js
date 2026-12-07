@@ -199,9 +199,11 @@ function valueOf(p) {
   else if (p.age <= 30) v *= 0.85;
   else if (p.age <= 32) v *= 0.6;
   else v *= 0.35;
-  if (p.contract <= 1) v *= 0.75;
+  if (p.contract <= 1) v *= 0.75; else if (p.contract === 2) v *= 0.92;
+  if (p.st && p.st.rN >= 5) v *= clamp(1 + (p.st.rSum / p.st.rN - 6.8) * 0.15, 0.85, 1.2); // sezon performansı
   return roundMoney(v);
 }
+function ceilMoney(v) { const st = v >= 1e6 ? 50000 : v >= 1e5 ? 5000 : 1000; return Math.max(0, Math.ceil(v / st) * st); }
 function roundMoney(v) { if (v >= 1e6) return Math.round(v / 50000) * 50000; if (v >= 1e5) return Math.round(v / 5000) * 5000; return Math.max(1000, Math.round(v / 1000) * 1000); }
 function baseWage(p, rep) { return Math.round((400 + valueOf(p) * 0.0016) * (0.7 + (rep || 60) / 150) / 50) * 50; }
 function fmtMoney(v) {
@@ -287,7 +289,11 @@ function shortName(n) {
   const s = parts[0] || n; return s.length > 11 ? s.slice(0, 10) + '.' : s;
 }
 function addPlayer(p, t) { G.players[p.id] = p; p.team = t ? t.id : null; if (t) t.players.push(p.id); }
-function wageBill(t) { return t.players.reduce((s, id) => s + G.players[id].wage, 0); }
+function wageBill(t) {
+  let s = t.players.reduce((s, id) => { const p = G.players[id]; return s + (p.loan && p.loan.from !== t.id ? p.wage * p.loan.share : p.wage); }, 0);
+  for (const id of (G.loans || [])) { const p = G.players[id]; if (p && p.loan && p.loan.from === t.id) s += p.wage * (1 - p.loan.share); }
+  return Math.round(s);
+}
 
 function newGame(managerName, seed) {
   _seed = seed || (Date.now() & 0x7fffffff);
@@ -296,6 +302,7 @@ function newGame(managerName, seed) {
     version: 1, rng: _seed, manager: managerName || 'Menajer', season: START_SEASON, week: 0,
     userTeam: null, players: {}, teams: {}, leagues: [], pools: {}, freeAgents: [],
     nextPid: 1, nextTid: 1, history: [], news: [], inbox: [], negotiations: {}, nextMsg: 1,
+    loans: [], payables: [], shortlist: [],
     phase: 'select',
   };
   G = g;
@@ -316,6 +323,9 @@ function newGame(managerName, seed) {
     addPlayer(p, null); g.freeAgents.push(p.id);
   }
   for (const L of g.leagues) { L.fixtures = makeFixtures(L.teams); resetTable(L); }
+  // İspanya'da her sözleşmede serbest kalma maddesi zorunludur
+  const esp = g.leagues.find(l => l.id === 'ESP');
+  if (esp) for (const tid of esp.teams) for (const id of g.teams[tid].players) { const p = g.players[id]; p.clause = roundMoney(valueOf(p) * rf(2.5, 5)); }
   setupCups(null);
   return g;
 }
@@ -861,28 +871,84 @@ function negInfo(pid, kind) {
   const max = kind === 'ct' ? CT_TRIES : BID_TRIES; void renewing;
   return { left: Math.max(0, max - n.attempts), final: n.attempts >= max && !n.closed, closed: !!n.closed };
 }
-function bidForPlayer(pid, fee) {
+// Teklif yapısı: toplam bonservis + ödeme planı + satıştan pay + koşullu ek ödeme
+const PAY_PLANS = { full: { name: 'Peşin', up: 1, parts: 0 }, half: { name: '%50 peşin + 1 yıl', up: 0.5, parts: 1 }, thirds: { name: '3 taksit (3 yıl)', up: 0.34, parts: 2 } };
+const SELL_ON = [0, 0.1, 0.2, 0.3];
+function normDeal(fee, o) {
+  o = o || {}; const plan = PAY_PLANS[o.plan] ? o.plan : 'full';
+  return { fee: Math.max(0, Math.round(fee)), plan, sellOn: SELL_ON.includes(o.sellOn) ? o.sellOn : 0, addon: Math.max(0, Math.round(o.addon || 0)) };
+}
+function dealUpfront(d) { return roundMoney(d.fee * PAY_PLANS[d.plan].up); }
+// Satan kulübün gözündeki değer: taksit iskontolu, ek ödeme olasılıkla çarpılmış, satıştan pay gençlerde daha değerli
+function dealWorth(p, d) {
+  const up = PAY_PLANS[d.plan].up;
+  return d.fee * (up + (1 - up) * 0.9) + d.addon * 0.6 + d.fee * d.sellOn * (p.age <= 23 ? 0.6 : p.age <= 27 ? 0.35 : 0.15);
+}
+function negLog(n, txt, cls) { (n.log || (n.log = [])).push({ w: G.week, txt, cls: cls || '' }); if (n.log.length > 12) n.log.shift(); }
+function bidForPlayer(pid, fee, opts) {
   const p = G.players[pid]; const buyer = G.teams[G.userTeam]; const seller = G.teams[p.team];
   if (!seller) return { status: 'error', msg: 'Oyuncu serbest; doğrudan sözleşme görüşmesi yapın.' };
   if (seller.id === buyer.id) return { status: 'error', msg: 'Bu oyuncu zaten sizin.' };
+  if (p.loan) return { status: 'error', msg: pname(p) + ' kiralık oynuyor; sezon sonunda kulübüne dönecek.' };
   if (!windowOpen()) return { status: 'error', msg: 'Transfer dönemi kapalı. Açık dönemler: sezon başı (1-4. hafta) ve ara dönem (19-22. hafta).' };
-  if (fee > buyer.transferBudget) return { status: 'error', msg: 'Transfer bütçeniz yetersiz (' + fmtMoney(buyer.transferBudget) + ').' };
+  const d = normDeal(fee, opts); const up = dealUpfront(d);
+  if (up > buyer.transferBudget) return { status: 'error', msg: 'Peşinat için transfer bütçeniz yetersiz (' + fmtMoney(buyer.transferBudget) + ').' };
   if (buyer.players.length >= 30) return { status: 'error', msg: 'Kadronuz dolu (en fazla 30 oyuncu).' };
   const k = negKey(pid); const n = G.negotiations[k] || (G.negotiations[k] = { attempts: 0, agreedFee: null });
   if (n.agreedFee) return { status: 'accepted', fee: n.agreedFee, msg: 'Kulüp ' + fmtMoney(n.agreedFee) + ' bedeli zaten kabul etti.' };
   if (n.closed) return { status: 'rejected', msg: seller.name + ' bu dönem başka teklif dinlemek istemiyor.' };
-  if (seller.players.length <= 18) { n.attempts++; return { status: 'rejected', msg: seller.name + ': "Kadromuz çok dar, oyuncu satamayız."' }; }
-  const ask = askingPrice(p);
+  const desc = fmtMoney(d.fee) + (d.plan !== 'full' ? ' (' + PAY_PLANS[d.plan].name + ')' : '') + (d.sellOn ? ' + satıştan %' + Math.round(d.sellOn * 100) : '') + (d.addon ? ' + ' + fmtMoney(d.addon) + ' bonus' : '');
+  if (seller.players.length <= 18) { n.attempts++; negLog(n, 'Teklif: ' + desc + ' → kadro dar, satış yok', 'bad'); return { status: 'rejected', msg: seller.name + ': "Kadromuz çok dar, oyuncu satamayız."' }; }
+  const ask = askingPrice(p); const worth = dealWorth(p, d);
+  const accept = () => { n.agreedFee = d.fee; n.deal = d; negLog(n, 'Teklif: ' + desc + ' → kabul', 'good'); return { status: 'accepted', fee: d.fee, deal: d, msg: seller.name + ' teklifinizi (' + desc + ') kabul etti. Şimdi oyuncuyla sözleşme görüşmesi yapın.' }; };
   if (n.attempts >= BID_TRIES) { // son teklif hakkı: biraz daha esnek, ama sonuç kesin
     n.closed = true;
-    if (fee >= ask * 0.93) { n.agreedFee = fee; return { status: 'accepted', fee, msg: seller.name + ' son teklifinizi (' + fmtMoney(fee) + ') kabul etti. Şimdi oyuncuyla sözleşme görüşmesi yapın.' }; }
+    if (worth >= ask * 0.93) return accept();
+    negLog(n, 'Son teklif: ' + desc + ' → ret, görüşme kapandı', 'bad');
     return { status: 'rejected', msg: seller.name + ' son teklifinizi de reddetti; görüşmeler bu dönem için kapandı.' };
   }
   n.attempts++;
-  if (fee >= ask) { n.agreedFee = fee; return { status: 'accepted', fee, msg: seller.name + ' ' + fmtMoney(fee) + ' teklifinizi kabul etti. Şimdi oyuncuyla sözleşme görüşmesi yapın.' }; }
+  if (worth >= ask) return accept();
   const left = n.attempts >= BID_TRIES ? ' Deneme hakkınız bitti; son teklifinizi revize edebilirsiniz.' : ' (Kalan deneme: ' + (BID_TRIES - n.attempts) + ')';
-  if (fee >= ask * 0.75) return { status: 'counter', fee: ask, msg: seller.name + ' teklifi reddetti ama ' + fmtMoney(ask) + ' karşılığında satmaya hazır.' + left };
+  if (worth >= ask * 0.75) {
+    // istenen toplam bedel, mevcut yapıyı koruyarak
+    const per = worth / Math.max(1, d.fee); const need = ceilMoney(d.fee + (ask - worth) / Math.max(0.5, per));
+    negLog(n, 'Teklif: ' + desc + ' → karşı teklif ' + fmtMoney(need), 'warn');
+    return { status: 'counter', fee: need, msg: seller.name + ' teklifi reddetti; aynı ödeme koşullarıyla ' + fmtMoney(need) + ' istiyor.' + left };
+  }
+  negLog(n, 'Teklif: ' + desc + ' → ciddi bulunmadı', 'bad');
   return { status: 'rejected', msg: seller.name + ': "Teklif ciddi değil."' + left };
+}
+// Serbest kalma bedelini ödemek: kulüp onayı gerekmez, oyuncuyla doğrudan görüşülür
+function payClause(pid) {
+  const p = G.players[pid]; const u = G.teams[G.userTeam];
+  if (!p || !p.clause || !p.team || p.team === u.id) return { status: 'error', msg: 'Bu oyuncunun serbest kalma maddesi yok.' };
+  if (p.loan) return { status: 'error', msg: 'Kiralık oyuncu için madde kullanılamaz.' };
+  if (!windowOpen()) return { status: 'error', msg: 'Transfer dönemi kapalı.' };
+  if (p.clause > u.transferBudget) return { status: 'error', msg: 'Serbest kalma bedeli (' + fmtMoney(p.clause) + ') bütçenizi aşıyor.' };
+  const k = negKey(pid); const n = G.negotiations[k] || (G.negotiations[k] = { attempts: 0 });
+  n.agreedFee = p.clause; n.deal = normDeal(p.clause); n.closed = false; negLog(n, 'Serbest kalma bedeli (' + fmtMoney(p.clause) + ') yatırıldı', 'good');
+  return { status: 'accepted', fee: p.clause, msg: 'Serbest kalma bedeli ödenmeye hazır. ' + pname(p) + ' ile sözleşme görüşmesi yapın.' };
+}
+// Oyuncunun sizin kadronuzda göreceği rol ve kulübünüze ilgisi
+const ROLE_ORDER = ['Yedek', 'Genç', 'Rotasyon', 'İlk 11', 'Yıldız'];
+function naturalRole(p, t) {
+  if (t.players.includes(p.id)) return squadRoles(t)[p.id];
+  t.players.push(p.id); try { return squadRoles(t)[p.id]; } finally { t.players.pop(); }
+}
+function roleRank(r) { return r === 'Genç' ? 1 : ROLE_ORDER.indexOf(r); }
+function interestOf(p, t) {
+  const role = naturalRole(p, t); const cur = p.team && p.team !== t.id ? G.teams[p.team] : null;
+  let v = 60 + (t.rep - (cur ? cur.rep : 50)) * 1.2 + (roleRank(role) - 2) * 10;
+  if (p.wantsOut) v += 20; if (p.role === 'Yedek' || p.role === 'Rotasyon') v += 8;
+  if (cur && leagueOf(cur.id) && leagueOf(t.id) && leagueOf(t.id).id !== leagueOf(cur.id).id) { const a = LEAGUES.find(l => l.id === leagueOf(t.id).id), b = LEAGUES.find(l => l.id === leagueOf(cur.id).id); v += ((a.strength || 1) - (b.strength || 1)) * 40; }
+  v = clamp(Math.round(v), 0, 100);
+  return { v, role, label: v >= 75 ? 'Çok istekli' : v >= 55 ? 'İstekli' : v >= 35 ? 'Kararsız' : 'İlgisiz', willing: willingToJoin(p, t) };
+}
+function toggleShortlist(pid) {
+  const s = G.shortlist || (G.shortlist = []); const i = s.indexOf(pid);
+  if (i >= 0) s.splice(i, 1); else s.unshift(pid);
+  return i < 0;
 }
 function contractDemand(p, t) {
   const curRep = p.team ? G.teams[p.team].rep : 50;
@@ -899,65 +965,104 @@ function willingToJoin(p, t) {
   if (ab > tq + 18 && t.rep < 75) return false;
   return true;
 }
-function offerContract(pid, wage, years) {
+// Sözleşme maddeleri: imza parası, serbest kalma bedeli, rol vaadi
+const CLAUSE_MULT = [0, 3, 2, 1.5];
+const CLAUSE_EFFECT = { 0: 1, 3: 0.98, 2: 0.95, 1.5: 0.92 };
+function normTerms(o) { o = o || {}; return { bonus: Math.max(0, Math.round(o.bonus || 0)), clause: CLAUSE_MULT.includes(o.clause) ? o.clause : 0, role: ROLE_ORDER.includes(o.role) && o.role !== 'Genç' && o.role !== 'Yedek' ? o.role : null }; }
+// Oyuncunun teklifi değerlendirirken kullandığı "eşdeğer haftalık maaş"
+function contractWorth(p, t, wage, years, terms) {
+  const tm = normTerms(terms); let w = wage + tm.bonus * 0.8 / (Math.max(1, years) * 38);
+  w /= CLAUSE_EFFECT[tm.clause];
+  if (tm.role) { const nat = naturalRole(p, t); const up = clamp(roleRank(tm.role) - roleRank(nat), 0, 2); w /= Math.pow(0.95, up); }
+  return w;
+}
+function offerContract(pid, wage, years, terms) {
   const p = G.players[pid]; const t = G.teams[G.userTeam];
-  const renewing = p.team === t.id;
+  const renewing = p.team === t.id; const tm = normTerms(terms);
+  if (renewing && p.loan) return { status: 'error', msg: 'Kiralık oyuncunun sözleşmesi ana kulübündedir.' };
   const k = 'C:' + negKey(pid); const n = G.negotiations[k] || (G.negotiations[k] = { attempts: 0 });
+  const bk = G.negotiations[negKey(pid)] || {};
   if (!renewing) {
-    if (p.team && !(G.negotiations[negKey(pid)] || {}).agreedFee) return { status: 'error', msg: 'Önce kulübüyle bonservis konusunda anlaşmalısınız.' };
+    if (p.team && !bk.agreedFee) return { status: 'error', msg: 'Önce kulübüyle bonservis konusunda anlaşmalısınız.' };
     if (!willingToJoin(p, t)) return { status: 'rejected', msg: pname(p) + ' kulübünüzü kariyeri için yeterince büyük bulmuyor.' };
     if (t.players.length >= 30) return { status: 'error', msg: 'Kadronuz dolu (en fazla 30 oyuncu).' };
     if (!windowOpen() && p.team) return { status: 'error', msg: 'Transfer dönemi kapalı.' };
+    const nat = naturalRole(p, t); const best = tm.role && roleRank(tm.role) > roleRank(nat) ? tm.role : nat;
+    if (best === 'Yedek' && ability(p) >= 58 && p.age >= 21 && p.age <= 31) return { status: 'rejected', msg: pname(p) + ': "Burada forma şansım yok." En az rotasyon rolü vaat etmelisiniz.' };
   }
   if (n.closed) return { status: 'rejected', msg: pname(p) + ' görüşmeleri kesti.' };
   const final = n.attempts >= CT_TRIES;
   const curWages = wageBill(t) - (renewing ? p.wage : 0);
   if (curWages + wage > t.wageBudget) return { status: 'error', msg: 'Maaş bütçesi yetersiz. Haftalık bütçe ' + fmtMoney(t.wageBudget) + ', mevcut ' + fmtMoney(curWages) + '.' };
+  const deal = renewing ? null : bk.deal || (bk.agreedFee ? normDeal(bk.agreedFee) : null);
+  const upfront = deal ? dealUpfront(deal) : 0;
+  if (upfront + tm.bonus > t.transferBudget) return { status: 'error', msg: 'Transfer bütçesi peşinat ve imza parasına yetmiyor (' + fmtMoney(t.transferBudget) + ').' };
   n.attempts++;
   const d = contractDemand(p, t);
   const yearsOk = Math.abs(years - d.years) <= 1;
-  const fee = renewing ? 0 : (G.negotiations[negKey(pid)] || {}).agreedFee || 0;
-  if (fee > t.transferBudget) return { status: 'error', msg: 'Transfer bütçesi yetersiz.' };
   if (final) n.closed = true;
-  if (wage >= d.wage * (final ? 0.93 : 0.97) && yearsOk) {
-    if (renewing) { p.wage = wage; p.contract = years; p.morale = clamp(p.morale + 10, 0, 100); delete G.negotiations[k]; pushNews(pname(p) + ' sözleşmesini ' + years + ' yıl uzattı.'); return { status: 'signed', msg: pname(p) + ' yeni sözleşmeyi imzaladı.' }; }
-    doTransfer(p, t, fee, wage, years); delete G.negotiations[k]; delete G.negotiations[negKey(pid)];
-    return { status: 'signed', msg: pname(p) + ' ' + (fee ? fmtMoney(fee) + ' bonservisle ' : 'serbest olarak ') + t.name + ' ile sözleşme imzaladı!' };
+  const worth = contractWorth(p, t, wage, years, tm);
+  if (worth >= d.wage * (final ? 0.93 : 0.97) && yearsOk) {
+    t.transferBudget -= tm.bonus;
+    const seal = () => { p.clause = tm.clause ? roundMoney(valueOf(p) * tm.clause) : (leagueOf(t.id) && leagueOf(t.id).id === 'ESP' ? roundMoney(valueOf(p) * 3) : null); p.promisedRole = tm.role && roleRank(tm.role) > roleRank(naturalRole(p, t)) ? { role: tm.role, until: G.season + (G.week >= 18 ? 1 : 0) } : null; };
+    if (renewing) { p.wage = wage; p.contract = years; p.morale = clamp(p.morale + 10, 0, 100); seal(); delete G.negotiations[k]; pushNews(pname(p) + ' sözleşmesini ' + years + ' yıl uzattı.'); return { status: 'signed', msg: pname(p) + ' yeni sözleşmeyi imzaladı.' }; }
+    const seller = p.team ? G.teams[p.team] : null;
+    doTransfer(p, t, upfront, wage, years, deal);
+    seal(); delete G.negotiations[k]; delete G.negotiations[negKey(pid)];
+    return { status: 'signed', msg: pname(p) + ' ' + (deal && deal.fee ? fmtMoney(deal.fee) + ' bonservisle ' : 'serbest olarak ') + t.name + ' ile sözleşme imzaladı!' + (seller && deal && deal.plan !== 'full' ? ' Kalan ' + fmtMoney(deal.fee - upfront) + ' taksitle ödenecek.' : '') };
   }
   if (final) return { status: 'rejected', msg: pname(p) + ' son teklifinizi de reddetti ve görüşmeleri kesti.' };
   const left = n.attempts >= CT_TRIES ? ' Deneme hakkınız bitti; son teklifinizi revize edebilirsiniz.' : ' (Kalan deneme: ' + (CT_TRIES - n.attempts) + ')';
-  if (wage >= d.wage * 0.8 || !yearsOk) return { status: 'counter', wage: d.wage, years: d.years, msg: pname(p) + ' haftalık ' + fmtMoney(d.wage) + ' ve ' + d.years + ' yıllık sözleşme istiyor.' + left };
+  // karşı teklif: mevcut maddelerle birlikte istenen haftalık maaş
+  const B = tm.bonus * 0.8 / (Math.max(1, years) * 38); const need = Math.round((d.wage * (wage + B) / Math.max(1, worth) - B) / 50) * 50;
+  if (worth >= d.wage * 0.8 || !yearsOk) return { status: 'counter', wage: Math.max(need, 100), years: d.years, msg: pname(p) + ' bu maddelerle haftalık ' + fmtMoney(Math.max(need, 100)) + ' ve ' + d.years + ' yıllık sözleşme istiyor.' + left };
   return { status: 'rejected', msg: pname(p) + ' teklifi hakaret olarak gördü.' + left };
 }
-function doTransfer(p, buyer, fee, wage, years) {
+function doTransfer(p, buyer, fee, wage, years, deal) {
   const seller = p.team ? G.teams[p.team] : null;
+  if (p.loan) returnLoan(p);
+  const total = deal ? deal.fee : fee;
   if (seller) { seller.players = seller.players.filter(id => id !== p.id); seller.lineup = seller.lineup.map(id => id === p.id ? null : id); seller.bench = seller.bench.filter(id => id !== p.id); seller.transferBudget += fee; }
   else G.freeAgents = G.freeAgents.filter(id => id !== p.id);
   buyer.players.push(p.id); buyer.transferBudget -= fee; p.team = buyer.id;
-  p.wage = wage; p.contract = years; p.listed = false; p.morale = 75; p.value = valueOf(p);
+  // eski kulübün satıştan payı (kâr üzerinden)
+  if (seller && p.sellOn && p.sellOn.to !== buyer.id && G.teams[p.sellOn.to]) {
+    const cut = roundMoney(Math.max(0, total - p.sellOn.base) * p.sellOn.pct);
+    if (cut > 1000) { seller.transferBudget -= cut; G.teams[p.sellOn.to].transferBudget += cut; if ([seller.id, p.sellOn.to].includes(G.userTeam)) pushNews('Satıştan pay: ' + G.teams[p.sellOn.to].name + ', ' + pname(p) + ' satışından ' + fmtMoney(cut) + ' aldı.'); }
+  }
+  p.sellOn = null; p.addon = null; p.clause = null; p.promisedRole = null;
+  if (seller && deal) {
+    const plan = PAY_PLANS[deal.plan]; const rest = deal.fee - fee;
+    for (let i = 1; i <= plan.parts; i++) (G.payables || (G.payables = [])).push({ from: buyer.id, to: seller.id, amount: roundMoney(rest / plan.parts), due: G.season + i, name: pname(p) });
+    if (deal.sellOn) p.sellOn = { to: seller.id, pct: deal.sellOn, base: deal.fee };
+    if (deal.addon) p.addon = { from: buyer.id, to: seller.id, amount: deal.addon, apps: 20, until: G.season + 2 };
+  }
+  p.wage = wage; p.contract = years; p.listed = false; p.loanListed = false; p.morale = 75; p.value = valueOf(p); p.role = null;
+  if (buyer.id !== G.userTeam && buyer.league === 'ESP') p.clause = roundMoney(p.value * rf(2.5, 4)); // İspanya: madde zorunlu
   p.pt = []; p.unhappy = 0; p.complaint = false; p.wantsOut = false; p.promise = null;
   if (seller && seller.id !== G.userTeam) autoSelect(seller);
   if (buyer.id !== G.userTeam) autoSelect(buyer);
   else if (seller) autoSelect(seller);
   if (seller && seller.id === G.userTeam) { const u = G.teams[G.userTeam]; u.lineup = u.lineup.map(id => G.players[id] && G.players[id].team === u.id ? id : null); }
-  const msg = pname(p) + ' → ' + buyer.name + (seller ? ' (' + seller.name + ', ' + fmtMoney(fee) + ')' : ' (serbest)');
-  (G.transfers || (G.transfers = [])).unshift({ season: G.season, week: G.week, pid: p.id, name: pname(p), from: seller ? seller.name : 'Serbest', to: buyer.name, fee });
-  if (G.transfers.length > 60) G.transfers.length = 60;
-  if (buyer.id === G.userTeam || (seller && seller.id === G.userTeam) || fee >= 15e6) pushNews('Transfer: ' + msg);
+  const msg = pname(p) + ' → ' + buyer.name + (seller ? ' (' + seller.name + ', ' + fmtMoney(total) + ')' : ' (serbest)');
+  logTransfer(p, seller ? seller.name : 'Serbest', buyer.name, total);
+  if (buyer.id === G.userTeam || (seller && seller.id === G.userTeam) || total >= 15e6) pushNews('Transfer: ' + msg);
 }
 function sellToOffer(msgId, accept) {
   const m = G.inbox.find(x => x.id === msgId); if (!m) return { status: 'error', msg: 'Teklif bulunamadı.' };
   G.inbox = G.inbox.filter(x => x.id !== msgId);
   if (!accept) return { status: 'rejected', msg: 'Teklif reddedildi.' };
   const p = G.players[m.pid]; const buyer = G.teams[m.from]; const u = G.teams[G.userTeam];
-  if (!p || p.team !== u.id) return { status: 'error', msg: 'Oyuncu artık kadronuzda değil.' };
+  if (!p || p.team !== u.id || p.loan) return { status: 'error', msg: 'Oyuncu artık kadronuzda değil.' };
   if (u.players.length <= 16) return { status: 'error', msg: 'Kadronuz 16 oyuncunun altına düşemez.' };
+  if (m.type === 'loan') { loanOut(p, buyer, m.share, m.fee, m.option); pushNews(pname(p) + ' sezon sonuna kadar ' + buyer.name + "'a kiralandı."); return { status: 'sold', msg: pname(p) + ' ' + buyer.name + "'a kiralandı." }; }
   doTransfer(p, buyer, m.fee, contractDemand(p, buyer).wage, contractDemand(p, buyer).years);
   return { status: 'sold', msg: pname(p) + ' ' + fmtMoney(m.fee) + ' karşılığında ' + buyer.name + ' kulübüne satıldı.' };
 }
 function releasePlayer(pid) {
   const p = G.players[pid]; const t = G.teams[G.userTeam];
   if (p.team !== t.id) return { status: 'error', msg: 'Oyuncu sizin değil.' };
+  if (p.loan) return { status: 'error', msg: 'Kiralık oyuncu serbest bırakılamaz.' };
   if (t.players.length <= 16) return { status: 'error', msg: 'Kadronuz 16 oyuncunun altına düşemez.' };
   const cost = releaseCost(p);
   if (cost > t.transferBudget) return { status: 'error', msg: 'Tazminat (' + fmtMoney(cost) + ') için bütçe yetersiz.' };
@@ -971,7 +1076,7 @@ function releaseCost(p) { return Math.round(p.wage * 38 * Math.max(1, p.contract
 
 function weeklyTransfers() {
   const open = windowOpen() || G.week === 0;
-  G.inbox = G.inbox.filter(m => m.type !== 'offer' || m.week >= G.week - 1);
+  G.inbox = G.inbox.filter(m => (m.type !== 'offer' && m.type !== 'loan') || m.week >= G.week - 1);
   if (!open) return;
   const teams = Object.values(G.teams).filter(t => t.tier === 1 && t.id !== G.userTeam);
   for (const t of teams) {
@@ -981,8 +1086,11 @@ function weeklyTransfers() {
   for (const t of teams) if (t.players.length < 20) aiSignFree(t);
   // kullanıcıya teklifler
   const u = G.teams[G.userTeam]; if (!u) return;
-  for (const pid of u.players) {
-    const p = G.players[pid]; const pr = p.listed ? 0.4 : p.wantsOut ? 0.25 : (isKeyPlayer(p) ? 0.03 : 0.015);
+  for (const pid of u.players.slice()) {
+    const p = G.players[pid]; if (p.loan) continue;
+    if (p.clause && clauseTrigger(p, u, teams)) continue;
+    if (p.loanListed) { if (rnd() < 0.35) loanOfferFor(p, u, teams); continue; }
+    const pr = p.listed ? 0.4 : p.wantsOut ? 0.25 : (isKeyPlayer(p) ? 0.03 : 0.015);
     if (rnd() < pr) {
       const v = valueOf(p);
       const buyers = teams.filter(t => t.rep >= u.rep - 15 && t.transferBudget > v * 0.9 && t.players.length < 28);
@@ -992,6 +1100,31 @@ function weeklyTransfers() {
       G.inbox.unshift({ id: G.nextMsg++, type: 'offer', pid, from: b.id, fee, week: G.week, text: b.name + ', ' + pname(p) + ' için ' + fmtMoney(fee) + ' teklif etti.' });
     }
   }
+}
+// Rakip kulüp serbest kalma bedelini öderse oyuncu (isterse) gider
+function clauseTrigger(p, u, teams) {
+  const v = valueOf(p); const r = p.clause / Math.max(1, v);
+  const pr = r <= 1.6 ? 0.1 : r <= 2.2 ? 0.035 : r <= 3.2 ? 0.008 : 0;
+  if (!pr || rnd() > pr) return false;
+  const bs = teams.filter(t => t.transferBudget >= p.clause && t.rep >= u.rep - 4 && t.players.length < 28 && ability(p) >= teamAvgAbility(t, 11) - 3);
+  if (!bs.length) return false;
+  const b = bs.sort((x, y) => y.rep - x.rep)[0];
+  if (b.rep < u.rep && !p.wantsOut && rnd() < 0.6) { pushNews(b.name + ', ' + pname(p) + ' için serbest kalma bedelini (' + fmtMoney(p.clause) + ') ödemeye hazırdı ama oyuncu kalmayı seçti.'); p.clause = null; return true; }
+  const fee = p.clause; const d = contractDemand(p, b);
+  pushNews('⚠ ' + b.name + ', ' + pname(p) + ' için serbest kalma bedelini (' + fmtMoney(fee) + ') ödedi. Oyuncu ayrıldı.');
+  doTransfer(p, b, fee, d.wage, d.years);
+  return true;
+}
+function loanOfferFor(p, u, teams) {
+  // birinci lig veya alt lig kulüpleri: oyuncunun forma bulabileceği takımlar
+  const ab = ability(p); void teams;
+  const bs = Object.values(G.teams).filter(t => t.id !== u.id && t.players.length < 27 && t.rep <= u.rep + 8 && ab >= teamAvgAbility(t, 11) - 5 && ab <= teamAvgAbility(t, 11) + 10 && wageBill(t) + p.wage * 0.5 <= t.wageBudget * 1.1);
+  if (!bs.length) return;
+  const b = pick(bs); const share = pick([0.5, 0.75, 1, 1]); const fee = roundMoney(valueOf(p) * rf(0, 0.05));
+  const option = rnd() < 0.3 ? roundMoney(valueOf(p) * rf(1.05, 1.35)) : null;
+  if (fee > b.transferBudget) return;
+  G.inbox.unshift({ id: G.nextMsg++, type: 'loan', pid: p.id, from: b.id, fee, share, option, week: G.week,
+    text: b.name + ', ' + pname(p) + ' için kiralık teklif etti: ' + fmtMoney(fee) + ' bedel, maaşın %' + Math.round(share * 100) + "'ini ödeyecek" + (option ? ', satın alma opsiyonu ' + fmtMoney(option) : '') + '.' });
 }
 function aiNeedPos(t) {
   const sq = squadOf(t); const cnt = { K: 0, D: 0, O: 0, F: 0 }; sq.forEach(p => cnt[POS_GROUP[p.pos]]++);
@@ -1008,7 +1141,7 @@ function aiBuy(t) {
   const cands = [];
   for (const id in G.players) {
     const p = G.players[id];
-    if (POS_GROUP[p.pos] !== g || p.team === t.id || p.team === G.userTeam) continue;
+    if (POS_GROUP[p.pos] !== g || p.team === t.id || p.team === G.userTeam || p.loan) continue;
     const ab = ability(p); if (ab < tq - 2 || ab > tq + 9) continue;
     if (p.age > 31) continue;
     if (p.team) {
@@ -1032,9 +1165,132 @@ function aiSignFree(t) {
 }
 function aiTrim(t) {
   if (t.players.length <= 20) return false;
-  const worst = squadOf(t).sort((a, b) => (ability(a) - a.age * .3) - (ability(b) - b.age * .3))[0];
+  const worst = squadOf(t).filter(p => !p.loan).sort((a, b) => (ability(a) - a.age * .3) - (ability(b) - b.age * .3))[0];
   t.players = t.players.filter(id => id !== worst.id); worst.team = null; worst.contract = 0; G.freeAgents.push(worst.id);
   return true;
+}
+
+// ---------------------------------------------------------------- KİRALIK
+const LOAN_SHARES = [0.25, 0.5, 0.75, 1];
+function weeksLeft() { return Math.max(1, SEASON_WEEKS - G.week); }
+function moveTo(p, from, to) {
+  if (from) { from.players = from.players.filter(id => id !== p.id); from.lineup = from.lineup.map(id => id === p.id ? null : id); from.bench = from.bench.filter(id => id !== p.id); }
+  to.players.push(p.id); p.team = to.id; p.listed = false; p.loanListed = false; p.role = null;
+  p.pt = []; p.unhappy = 0; p.complaint = false; p.promise = null;
+  for (const t of [from, to]) if (t) { if (t.id !== G.userTeam) autoSelect(t); else t.lineup = t.lineup.map(id => G.players[id] && G.players[id].team === t.id ? id : null); }
+}
+function loanAsk(p) { return roundMoney(valueOf(p) * 0.03); }
+// Kulübün kiralık teklifine yaklaşımı: oyuncunun rolü, maaş katkısı, kiralama bedeli, opsiyon
+function loanEval(p, o) {
+  const fee = Math.max(0, o.fee || 0), share = LOAN_SHARES.includes(o.share) ? o.share : 1, option = Math.max(0, o.option || 0);
+  const s = G.teams[p.team]; const roles = squadRoles(s); const role = roles[p.id];
+  if (isKeyPlayer(p) || role === 'Yıldız') return { ok: false, msg: s.name + ': "' + pname(p) + ' kilit oyuncumuz, kiralık vermeyiz."' };
+  if (role === 'İlk 11' && p.age > 21) return { ok: false, msg: s.name + ': "' + pname(p) + ' ilk 11 oyuncumuz; kiralık düşünmüyoruz. Kalıcı teklif yapabilirsiniz."' };
+  if (s.players.length <= 20) return { ok: false, msg: s.name + ': "Kadromuz dar, oyuncu kiralayamayız."' };
+  if (option && option < askingPrice(p) * 1.05) return { ok: false, counter: true, option: ceilMoney(askingPrice(p) * 1.05), msg: s.name + ' satın alma opsiyonu için en az ' + fmtMoney(ceilMoney(askingPrice(p) * 1.05)) + ' istiyor.' };
+  const worth = fee + (share - 0.75) * p.wage * weeksLeft();
+  const need = loanAsk(p) * (p.age <= 21 ? 0.5 : 1);
+  if (worth >= need) return { ok: true };
+  const needFee = ceilMoney(need - (share - 0.75) * p.wage * weeksLeft());
+  return { ok: false, counter: true, fee: needFee, msg: s.name + ' bu maaş katkısıyla ' + fmtMoney(needFee) + ' kiralama bedeli istiyor.' };
+}
+function loanIn(pid, o) {
+  const p = G.players[pid]; const u = G.teams[G.userTeam]; const s = p && G.teams[p.team];
+  if (!s || s.id === u.id) return { status: 'error', msg: 'Bu oyuncu kiralanamaz.' };
+  if (p.loan) return { status: 'error', msg: pname(p) + ' zaten kiralık oynuyor.' };
+  if (!windowOpen()) return { status: 'error', msg: 'Transfer dönemi kapalı.' };
+  if (u.players.length >= 30) return { status: 'error', msg: 'Kadronuz dolu (en fazla 30 oyuncu).' };
+  const share = LOAN_SHARES.includes(o.share) ? o.share : 1, fee = Math.max(0, Math.round(o.fee || 0)), option = Math.max(0, Math.round(o.option || 0));
+  if (fee > u.transferBudget) return { status: 'error', msg: 'Kiralama bedeli bütçenizi aşıyor.' };
+  if (wageBill(u) + p.wage * share > u.wageBudget) return { status: 'error', msg: 'Maaş bütçesi yetersiz: oyuncunun maaşının %' + Math.round(share * 100) + "'i (" + fmtMoney(Math.round(p.wage * share)) + '/hf) bütçeye sığmıyor.' };
+  const k = 'L:' + negKey(pid); const n = G.negotiations[k] || (G.negotiations[k] = { attempts: 0 });
+  if (n.closed) return { status: 'rejected', msg: s.name + ' bu dönem kiralık görüşmesi yapmak istemiyor.' };
+  n.attempts++;
+  const desc = 'Kiralık: ' + fmtMoney(fee) + ', maaşın %' + Math.round(share * 100) + "'i" + (option ? ', opsiyon ' + fmtMoney(option) : '');
+  const ev = loanEval(p, { fee, share, option });
+  if (!ev.ok) {
+    if (n.attempts >= BID_TRIES + 1) n.closed = true;
+    negLog(G.negotiations[negKey(pid)] || (G.negotiations[negKey(pid)] = { attempts: 0 }), desc + ' → ' + (ev.counter ? 'karşı teklif' : 'ret'), ev.counter ? 'warn' : 'bad');
+    return { status: ev.counter ? 'counter' : 'rejected', fee: ev.fee, option: ev.option, msg: ev.msg + (n.closed ? ' Görüşmeler kapandı.' : ' (Kalan deneme: ' + (BID_TRIES + 1 - n.attempts) + ')') };
+  }
+  const it = interestOf(p, u);
+  if (roleRank(it.role) < 2 && p.age > 20) return { status: 'rejected', msg: pname(p) + ': "Kiralık gideceksem oynamak isterim; sizde forma şansım yok." (Beklenen rol: ' + it.role + ')' };
+  if (s.rep - u.rep > 25 && it.v < 40) return { status: 'rejected', msg: pname(p) + ' kulübünüze kiralık gitmek istemiyor.' };
+  u.transferBudget -= fee; s.transferBudget += fee;
+  moveTo(p, s, u);
+  p.loan = { from: s.id, to: u.id, share, option: option || null, fee, season: G.season };
+  (G.loans || (G.loans = [])).push(pid);
+  logTransfer(p, s.name, u.name, fee, 'Kiralık');
+  pushNews(pname(p) + ' sezon sonuna kadar kiralık olarak ' + u.name + "'a katıldı (maaşın %" + Math.round(share * 100) + "'i bizden).");
+  delete G.negotiations[k];
+  return { status: 'signed', msg: pname(p) + ' kiralık olarak kadronuzda!' };
+}
+function loanOut(p, to, share, fee, option) {
+  const from = G.teams[p.team];
+  from.transferBudget += fee; to.transferBudget -= fee;
+  moveTo(p, from, to);
+  p.loan = { from: from.id, to: to.id, share, option: option || null, fee, season: G.season };
+  (G.loans || (G.loans = [])).push(p.id);
+  logTransfer(p, from.name, to.name, fee, 'Kiralık');
+}
+function returnLoan(p) {
+  const L = p.loan; if (!L) return;
+  const from = G.teams[L.from], cur = G.teams[p.team];
+  G.loans = (G.loans || []).filter(id => id !== p.id); p.loan = null;
+  if (from && cur && cur.id !== from.id) moveTo(p, cur, from);
+}
+function exerciseOption(pid) {
+  const p = G.players[pid]; const u = G.teams[G.userTeam];
+  if (!p || !p.loan || p.loan.to !== u.id || !p.loan.option) return { status: 'error', msg: 'Kullanılabilir satın alma opsiyonu yok.' };
+  const price = p.loan.option;
+  if (price > u.transferBudget) return { status: 'error', msg: 'Opsiyon bedeli (' + fmtMoney(price) + ') bütçenizi aşıyor.' };
+  const wage = p.wage, years = contractDemand(p, u).years;
+  returnLoan(p); doTransfer(p, u, price, wage, years);
+  return { status: 'signed', msg: pname(p) + ' için ' + fmtMoney(price) + ' satın alma opsiyonu kullanıldı; ' + years + ' yıllık sözleşme.' };
+}
+function loanListToggle(pid) {
+  const p = G.players[pid]; if (!p || p.team !== G.userTeam || p.loan) return false;
+  p.loanListed = !p.loanListed; if (p.loanListed) p.listed = false; return true;
+}
+// Sezon sonu: kiralıklar döner; yapay zekâ performansa göre opsiyonu kullanabilir
+function settleLoans() {
+  for (const id of (G.loans || []).slice()) {
+    const p = G.players[id]; if (!p || !p.loan) { G.loans = G.loans.filter(x => x !== id); continue; }
+    const L = p.loan; const cur = G.teams[p.team];
+    if (cur && cur.id !== G.userTeam && L.option && cur.transferBudget >= L.option && p.st.apps >= 12 && avgRating(p) >= 6.85) {
+      const price = L.option; returnLoan(p); const d = contractDemand(p, cur); doTransfer(p, cur, price, d.wage, d.years);
+      continue;
+    }
+    if (L.to === G.userTeam) pushNews(pname(p) + ' kiralık süresi bitti, ' + (G.teams[L.from] ? G.teams[L.from].name : 'kulübüne') + "'a döndü.");
+    else if (L.from === G.userTeam) pushNews(pname(p) + ' kiralıktan döndü (' + p.st.apps + ' maç).');
+    returnLoan(p);
+  }
+}
+// Taksitler ve koşullu ödemeler
+function settlePayables() {
+  const keep = [];
+  for (const x of (G.payables || [])) {
+    if (x.due > G.season) { keep.push(x); continue; }
+    const a = G.teams[x.from], b = G.teams[x.to]; if (!a || !b) continue;
+    a.transferBudget -= x.amount; b.transferBudget += x.amount;
+    if (a.id === G.userTeam) pushNews('Taksit ödendi: ' + b.name + "'a " + fmtMoney(x.amount) + ' (' + x.name + ').');
+    if (b.id === G.userTeam) pushNews('Taksit alındı: ' + a.name + "'dan " + fmtMoney(x.amount) + ' (' + x.name + ').');
+  }
+  G.payables = keep;
+}
+function settleAddons() {
+  for (const id in G.players) {
+    const p = G.players[id]; const ad = p.addon; if (!ad) continue;
+    if (p.team === ad.from && p.st.apps >= ad.apps) {
+      const a = G.teams[ad.from], b = G.teams[ad.to];
+      if (a && b) { a.transferBudget -= ad.amount; b.transferBudget += ad.amount; if (a.id === G.userTeam || b.id === G.userTeam) pushNews('Bonus maddesi işledi: ' + pname(p) + ' ' + ad.apps + ' maçı geçti, ' + fmtMoney(ad.amount) + ' ödendi.'); }
+      p.addon = null;
+    } else if (p.team !== ad.from || G.season >= ad.until) p.addon = null;
+  }
+}
+function logTransfer(p, from, to, fee, kind) {
+  (G.transfers || (G.transfers = [])).unshift({ season: G.season, week: G.week, pid: p.id, name: pname(p), from, to, fee, kind: kind || null });
+  if (G.transfers.length > 60) G.transfers.length = 60;
 }
 
 // ---------------------------------------------------------------- SEZON SONU
@@ -1094,6 +1350,8 @@ function startNewSeason(newTeamId) {
     G.pools[L.id] = pool.filter(x => !promoted.includes(x));
     rec.promoted = promoted;
   }
+  // 2b) Kiralıklar döner, bonus maddeleri işler
+  settleAddons(); settleLoans();
   // 3) Oyuncu gelişimi, yaşlanma, emeklilik, sözleşmeler
   const retire = [];
   for (const id in G.players) {
@@ -1111,13 +1369,14 @@ function startNewSeason(newTeamId) {
         else { t.players = t.players.filter(x => x !== p.id); if (t.id === G.userTeam) pushNews(pname(p) + ' sözleşmesi bittiği için kulüpten ayrıldı.'); p.team = null; p.contract = 0; G.freeAgents.push(p.id); }
       }
     }
-    p.st = emptyStats(); p.ratings = []; p.form = 6.5; p.cond = 100; p.inj = 0; p.ban = 0; p.ycCount = 0; p.listed = false;
+    p.st = emptyStats(); p.ratings = []; p.form = 6.5; p.cond = 100; p.inj = 0; p.ban = 0; p.ycCount = 0; p.listed = false; p.loanListed = false;
     p.morale = p.wantsOut ? 45 : 70; p.pt = []; p.promise = null; if (!p.wantsOut) { p.unhappy = 0; p.complaint = false; }
     p.value = valueOf(p);
   }
   for (const p of retire) {
     if (p.team) { const t = G.teams[p.team]; t.players = t.players.filter(x => x !== p.id); if (t.id === G.userTeam) pushNews(pname(p) + ' (' + p.age + ') futbolu bıraktı.'); }
     G.freeAgents = G.freeAgents.filter(x => x !== p.id);
+    if (G.shortlist) G.shortlist = G.shortlist.filter(x => x !== p.id);
     delete G.players[p.id];
   }
   // serbest oyuncu havuzunu sınırla
@@ -1152,6 +1411,8 @@ function startNewSeason(newTeamId) {
   if (newTeamId) { G.userTeam = newTeamId; G.board = { miss: 0 }; pushNews(G.manager + ' yeni kulübü ' + G.teams[newTeamId].name + ' ile anlaştı.'); }
   // 6) Yeni fikstür
   G.season++; G.week = 0; G.negotiations = {}; G.inbox = []; G.lastUserMatch = null;
+  settlePayables();
+  if (G.shortlist) G.shortlist = G.shortlist.filter(id => G.players[id]);
   for (const L of G.leagues) { L.fixtures = makeFixtures(L.teams); resetTable(L); }
   const trk = (sum.cups || []).find(c => c.id === 'TRK'); const tur = sum.leagues.find(l => l.id === 'TUR');
   setupCups(tur ? { league: tur, cupWinner: trk ? trk.winner : null } : null);
@@ -1226,11 +1487,12 @@ function weeklyMorale() {
     for (const id of t.players) {
       const p = G.players[id];
       const r = ptRatio(p); if (r == null || p.pt.length < 3) continue;
-      const gap = r - ROLE_EXPECT[p.role];
+      const pr = p.promisedRole && p.promisedRole.until >= G.season ? p.promisedRole.role : null;
+      const gap = r - Math.max(ROLE_EXPECT[p.role], pr ? ROLE_EXPECT[pr] : 0);
       p.morale = clamp(p.morale + (gap < 0 ? gap * 5 : gap * 2) - (p.wantsOut ? 0 : outN * 0.3), 5, 100);
       if (p.wantsOut) p.morale = Math.min(p.morale, 45);
       // şikâyet zinciri: mutsuz (4 hf) -> şikâyet -> transfer talebi (10 hf)
-      if (gap < -0.25 && p.morale < 45 && !p.promise) p.unhappy = (p.unhappy || 0) + 1;
+      if (gap < -0.25 && p.morale < 45 && !p.promise) p.unhappy = (p.unhappy || 0) + (pr ? 2 : 1); // sözleşmedeki rol vaadi tutulmazsa daha hızlı bozulur
       else if (gap >= -0.05) p.unhappy = Math.max(0, (p.unhappy || 0) - 2);
       if (p.unhappy >= 4 && !p.complaint) { p.complaint = true; if (user) pushNews(pname(p) + ' (' + p.role + ') forma şansı bulamadığı için mutsuz; sizinle görüşmek istiyor.'); }
       if (p.unhappy >= 10 && !p.wantsOut) { p.wantsOut = true; if (user) pushNews(pname(p) + ' transfer talebinde bulundu! Kulüpler teklif yapmaya başlayabilir.'); }
@@ -1438,6 +1700,7 @@ function load(json) {
   const g = typeof json === 'string' ? JSON.parse(json) : json;
   if (!g || g.version !== 1 || !g.leagues) throw new Error('Geçersiz kayıt');
   for (const id in g.players) { const p = g.players[id]; if (Array.isArray(p.a)) { const o = {}; ALL_ATTRS.forEach((x, i) => o[x] = p.a[i]); p.a = o; } }
+  g.loans = g.loans || []; g.payables = g.payables || []; g.shortlist = g.shortlist || [];
   G = g; return G;
 }
 
@@ -1449,7 +1712,8 @@ Object.assign(CM, {
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
   Match, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
-  offerContract, sellToOffer, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
+  offerContract, sellToOffer, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
+  CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,
   board, BOARD_MAX_MISS, negInfo, weekTies, cupStatus,
   TRAINING, trainingOf, setTraining, squadRoles, ROLE_EXPECT, ptRatio, moraleLabel, talkTo, teamHarmony, MID_SEASON_DEV, BUDGET_RATE, budgetTransfer, academyOf, academyCost, upgradeAcademy, academyOutlook, ACADEMY_MAX,

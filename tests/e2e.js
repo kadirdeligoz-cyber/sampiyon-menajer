@@ -36,13 +36,26 @@ const path = require('path');
   // transfer
   await click('#tabs [data-k=transfer]'); await pg.selectOption('#f-pos', 'ST'); await pg.fill('#f-pr', '3'); await click('[data-act=fapply]');
   await shot('08-transfer'); await noHScroll('transfer');
-  await click('.list [data-act=player]'); await click('[data-act=bid]'); await click('[data-act=bidset] >> nth=3'); await click('[data-act=bidsend]');
-  let txt = await pg.locator('.sheet').innerText(); step('teklif yanıtı: ' + txt.split('\n').find(l => /kabul|redd|ciddi|satmaya|dar|istemiyor|yetersiz/i.test(l)));
-  if (await pg.locator('[data-act=ctsend]').count()) {
+  await click('.list [data-act=player]'); await click('[data-act=short]'); await click('[data-act=bid]');
+  await pg.waitForSelector('text=Kalıcı transfer'); await click('[data-act=ofplan][data-k=half]'); await click('[data-act=ofsell][data-v="0.1"]'); await click('[data-act=ofset] >> nth=3');
+  await shot('08b-teklif-ekrani'); await noHScroll('offer');
+  await click('[data-act=ofsend]');
+  if (await pg.locator('[data-act=ofcounter]').count()) await click('[data-act=ofcounter]');
+  let txt = await pg.locator('#view').innerText(); step('teklif yanıtı: ' + txt.split('\n').find(l => /kabul|redd|ciddi|istiyor|dar|yetersiz/i.test(l)));
+  if (await pg.locator('#modal [data-act=ctsend]').count() && await pg.locator('#modal').isVisible()) {
+    if (await pg.locator('[data-act=ctrole][data-v="İlk 11"]').count()) await click('[data-act=ctrole][data-v="İlk 11"]'); await click('[data-act=ctclause][data-v="2"]'); await shot('08c-sozlesme'); await noHScroll('ct');
     await click('[data-act=ctsend]');
     if (await pg.locator('[data-act=ctaccept]').count()) await click('[data-act=ctaccept]');
     step('sözleşme: ' + (await pg.locator('#toast').innerText().catch(() => '')));
   }
+  if (await pg.locator('#modal').isVisible()) await click('[data-act=close]');
+  // kiralık
+  await click('#tabs [data-k=transfer]'); await click('[data-act=ttab][data-k=short]'); await shot('08d-takip'); await noHScroll('short');
+  await click('[data-act=ttab][data-k=search]'); await pg.selectOption('#f-pos', ''); await pg.fill('#f-pr', '6'); await pg.fill('#f-amax', '21'); await click('[data-act=fapply]');
+  await click('.list [data-act=player] >> nth=4'); await click('[data-act=bid]'); await click('[data-act=ofmode][data-k=loan]'); await click('[data-act=lshare][data-v="0.5"]');
+  await click('[data-act=lsend]'); if (await pg.locator('[data-act=lsend]').count()) await click('[data-act=lsend]');
+  await shot('08e-kiralik'); step('kiralık: ' + (await pg.locator('#view .msg').count() ? await pg.locator('#view .msg').first().innerText() : 'imzalandı'));
+  await click('#tabs [data-k=transfer]'); await click('[data-act=ttab][data-k=loans]'); await noHScroll('loans');
   await shot('09-teklif');
   if (await pg.locator('.sheet').count() && await pg.locator('#modal').isVisible()) await click('[data-act=close]');
   // serbest oyuncu

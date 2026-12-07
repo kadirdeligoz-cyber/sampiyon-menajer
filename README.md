@@ -56,3 +56,12 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Gelişim**: 21. haftada ve sezon sonunda; yaş, potansiyel, oynama süresi, antrenman ve altyapı tesisleri belirler.
 - **Sakatlık dönüşü**: uzun sakatlık sonrası düşük kondisyon; 29+ yaşta 6+ haftalık sakatlıkta fiziksel kayıp riski.
 - **Soyunma odası** uyumu ortalama moral ve mutsuz oyuncu sayısından hesaplanır; moral maç performansını ±%6 etkiler.
+
+## Transfer ve sözleşmeler
+- **Teklif ekranı** (rakip oyuncu → "Teklif ekranı"): kulübün tavrı, oyuncunun ilgisi ve sizdeki muhtemel rolü, serbest kalma bedeli, görüşme geçmişi.
+  - **Kalıcı**: toplam bonservis + ödeme planı (peşin / %50+1 yıl / 3 taksit) + satıştan pay (%10-30) + koşullu bonus (20 lig maçı). Kulüp taksiti iskontolu, satıştan payı gençlerde daha değerli sayar. Taksitler sonraki sezon başlarında bütçeden düşer (Bütçe ekranında listelenir).
+  - **Kiralık**: kiralama bedeli, maaş katkısı (%25-100), satın alma opsiyonu. Kilit / ilk 11 oyuncu kiralanmaz; oyuncu forma bulamayacaksa gelmez. Kiralıklar sezon sonunda döner.
+  - **Serbest kalma bedeli**: ödenirse kulüp onayı gerekmez (İspanya'da her sözleşmede zorunlu).
+- **Sözleşme maddeleri**: imza parası, serbest kalma bedeli, rol vaadi. Hepsi maaş talebini düşürür; düşük madde rakiplerin oyuncuyu kapmasına, tutulmayan rol vaadi daha hızlı moral kaybına yol açar.
+- **Kiralığa gönderme**: oyuncuyu "Kiralık listesine koy" → transfer döneminde birinci veya alt lig kulüplerinden teklif gelir.
+- **Piyasa değeri** sezon performansı (ortalama puan) ve kalan sözleşme süresine göre de değişir. **Takip listesi** Transfer → Takip.
