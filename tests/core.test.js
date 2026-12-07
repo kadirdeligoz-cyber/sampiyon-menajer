@@ -320,4 +320,64 @@ t('sezon geçişi: taksit borcu yeni sezonda ödenir', () => {
   assert(tot > 0); assert(!CM.G.payables.some(x => x.due < CM.G.season)); void b;
   assert(!Object.values(CM.G.players).some(p => p.loan), 'tüm kiralıklar dönmeli');
 });
+
+// ---- ön sözleşme, takas, ekonomi, yönetim güveni
+const g3 = CM.newGame('T3', 31337);
+const tid3 = g3.leagues.find(l => l.id === 'TUR').teams.find(id => g3.teams[id].name === 'Başakşehir'); CM.setUserTeam(tid3);
+const U3 = () => CM.G.teams[CM.G.userTeam];
+const other3 = f => Object.values(CM.G.players).find(p => p.team && p.team !== CM.G.userTeam && CM.G.teams[p.team].tier === 1 && !p.loan && f(p));
+t('ön sözleşme: sözleşmesi biten oyuncu 19. haftadan itibaren bonservissiz imzalar, sezon sonunda katılır', () => {
+  U3().wageBudget += 3e6;
+  const p = other3(q => CM.ability(q) >= 58 && CM.ability(q) <= 70 && q.age <= 29 && CM.willingToJoin(q, U3()));
+  p.contract = 1; CM.G.week = 10; assert(!CM.preEligible(p), '10. haftada olmamalı');
+  CM.G.week = 20; assert(CM.preEligible(p));
+  const d = CM.contractDemand(p, U3()); const r = CM.offerContract(p.id, Math.round(d.wage * 1.15), d.years, { role: 'Rotasyon' });
+  assert.strictEqual(r.status, 'signed', r.msg); assert(p.pre && p.pre.to === U3().id); assert.notStrictEqual(p.team, U3().id, 'hemen gelmemeli');
+  CM.settlePreContracts(); assert.strictEqual(p.team, U3().id); assert.strictEqual(p.contract, d.years + 1);
+  assert.strictEqual(CM.G.transfers[0].fee, 0);
+});
+t('rakip ön sözleşme: sözleşmesi biten mutsuz oyuncunuzu kapabilir, sonra yenileme yapılamaz', () => {
+  const p = CM.G.players[U3().players.find(id => { const q = CM.G.players[id]; return q.age < 30 && !q.pre && CM.ability(q) >= CM.teamAvgAbility(U3(), 11); })];
+  p.contract = 1; p.morale = 30; p.wantsOut = true;
+  for (let i = 0; i < 400 && !p.pre; i++) { CM.G.week = 25; CM.aiPreContracts(); }
+  assert(p.pre, 'rakip ön sözleşme yapmalı');
+  const d = CM.contractDemand(p, U3()); assert.strictEqual(CM.offerContract(p.id, d.wage * 2, d.years).status, 'error');
+});
+t('takas: oyuncu + düşük bonservis kabul edilir, takas oyuncusu karşı kulübe gider', () => {
+  CM.G.week = 1; U3().transferBudget = 100e6; U3().wageBudget += 2e6;
+  const p = other3(q => !CM.isKeyPlayer(q) && CM.ability(q) >= 60 && CM.ability(q) <= 70 && q.age <= 27 && CM.G.teams[q.team].players.length > 19 && CM.G.teams[q.team].rep <= U3().rep + 10);
+  const seller = CM.G.teams[p.team]; const ask = CM.askingPrice(p);
+  const q = U3().players.map(id => CM.G.players[id]).filter(x => !x.loan && !x.pre && CM.willingToJoin(x, seller)).sort((a, b) => CM.swapWorth(seller, b) - CM.swapWorth(seller, a))[0];
+  const sw = CM.swapWorth(seller, q); assert(sw > 0);
+  const fee = Math.max(0, Math.ceil((ask - sw) / 50000) * 50000 + 50000);
+  const r = CM.bidForPlayer(p.id, fee, { swap: q.id }); assert.strictEqual(r.status, 'accepted', r.msg + ' ask ' + ask + ' sw ' + sw + ' fee ' + fee);
+  const d = CM.contractDemand(p, U3()); const c = CM.offerContract(p.id, Math.round(d.wage * 1.1), d.years, { role: 'İlk 11' }); assert.strictEqual(c.status, 'signed', c.msg);
+  assert.strictEqual(p.team, U3().id); assert.strictEqual(q.team, seller.id, 'takas oyuncusu gitmeli');
+});
+t('maç günü: düşük bilet doluluğu artırır; kapasite, itibar ve form gelire yansır', () => {
+  const t = U3(); t.ticket = 'low'; const lo = CM.attendanceRate(t); t.ticket = 'high'; const hi = CM.attendanceRate(t); t.ticket = 'normal';
+  assert(lo > hi); const big = Object.values(CM.G.teams).find(x => x.name === 'Arsenal');
+  assert(CM.gateIncome(big).money > CM.gateIncome(t).money * 3);
+});
+t('sponsorluk: 3 teklif; performans sponsoru galibiyet primi öder; seçilmezse otomatik imza', () => {
+  const t = U3(); assert(t.sponsorOffers && t.sponsorOffers.length === 3);
+  assert(CM.chooseSponsor(1).ok); assert.strictEqual(t.sponsor.kind, 'perf'); assert(t.sponsor.winBonus > 0);
+  const b0 = t.transferBudget; CM.G.week = 2; CM.weeklyEconomy(5); assert(t.transferBudget !== b0);
+});
+t('tesisler: antrenman tesisi gelişimi hızlandırır; stadyum genişletme yönetim onayı ister', () => {
+  const t = U3(); t.transferBudget = 500e6; const f0 = CM.trainFacEffect(t).dev; const lv = CM.facilitiesOf(t).train;
+  assert(CM.upgradeFacility('train').ok); assert.strictEqual(CM.facilitiesOf(t).train, lv + 1); assert(CM.trainFacEffect(t).dev > f0);
+  CM.G.board.conf = 40; assert(!CM.upgradeFacility('stadium').ok);
+  CM.G.board.conf = 70; const cap = CM.facilitiesOf(t).cap; assert(CM.upgradeFacility('stadium').ok); assert(CM.facilitiesOf(t).cap > cap);
+  assert(CM.upkeepSeason(t) > 0);
+});
+t('yönetim: güven yüksekse ek bütçe verir (sezonda 1); güven 25 altına düşerse sezon sonunda kovulma', () => {
+  const t = U3(); CM.G.board.conf = 70; const b0 = t.transferBudget;
+  assert(CM.boardRequest('budget').ok); assert(t.transferBudget > b0); assert(!CM.boardRequest('budget').ok);
+  CM.G.board.conf = 10; CM.G.board.miss = 0;
+  while (CM.G.week < CM.SEASON_WEEKS) CM.playWeek(null);
+  CM.G.board.conf = 5; const sum = CM.endSeason();
+  if (!sum.user.met) assert(sum.user.sacked); else assert(sum.user.conf < 25 ? sum.user.sacked : true);
+  assert('fin' in sum.user && sum.user.fin.gate > 0 && sum.user.fin.upkeep < 0);
+});
 process.exit(fails ? 1 : 0);

@@ -22,6 +22,10 @@ const path = require('path');
   await click('[data-act=confirmteam]');
   await pg.waitForSelector('[data-act=skipweek]'); await shot('04-kulup'); await noHScroll('hub'); step('kulüp seçildi (0. hafta: sezon açılışı)');
   await click('[data-act=go][data-s=finance]'); await shot('04c-butce'); await noHScroll('finance');
+  await click('[data-act=sponsor][data-i="1"]'); step('sponsor: ' + (await pg.locator('#toast').innerText().catch(() => '')));
+  await click('[data-act=ticket][data-k=low]'); await pg.locator('text=Bilet fiyatı').scrollIntoViewIfNeeded(); await shot('04c2-bilet');
+  await click('[data-act=back]'); await click('[data-act=go][data-s=board]'); await shot('04g-yonetim'); await noHScroll('board');
+  await click('[data-act=back]'); await click('[data-act=go][data-s=finance]');
   if (await pg.locator('[data-act=budget]').count()) { await click('[data-act=budget] >> nth=0'); step('bütçe: ' + (await pg.locator('#toast').innerText().catch(() => ''))); }
   await click('[data-act=back]'); await click('[data-act=go][data-s=youth]'); await shot('04d-altyapi'); await noHScroll('youth');
   if (await pg.locator('[data-act=academy]:not([disabled])').count()) { await click('[data-act=academy]:not([disabled]) >> nth=0'); step('altyapı: ' + (await pg.locator('#toast').innerText().catch(() => ''))); }
@@ -38,6 +42,8 @@ const path = require('path');
   await shot('08-transfer'); await noHScroll('transfer');
   await click('.list [data-act=player]'); await click('[data-act=short]'); await click('[data-act=bid]');
   await pg.waitForSelector('text=Kalıcı transfer'); await click('[data-act=ofplan][data-k=half]'); await click('[data-act=ofsell][data-v="0.1"]'); await click('[data-act=ofset] >> nth=3');
+  await click('[data-act=swappick]'); await pg.waitForSelector('.sheet [data-act=ofswap]'); await click('.sheet [data-act=ofswap] >> nth=0');
+  await click('[data-act=ofswap][data-v=""]');
   await shot('08b-teklif-ekrani'); await noHScroll('offer');
   await click('[data-act=ofsend]');
   if (await pg.locator('[data-act=ofcounter]').count()) await click('[data-act=ofcounter]');

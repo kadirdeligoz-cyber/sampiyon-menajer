@@ -65,3 +65,13 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Sözleşme maddeleri**: imza parası, serbest kalma bedeli, rol vaadi. Hepsi maaş talebini düşürür; düşük madde rakiplerin oyuncuyu kapmasına, tutulmayan rol vaadi daha hızlı moral kaybına yol açar.
 - **Kiralığa gönderme**: oyuncuyu "Kiralık listesine koy" → transfer döneminde birinci veya alt lig kulüplerinden teklif gelir.
 - **Piyasa değeri** sezon performansı (ortalama puan) ve kalan sözleşme süresine göre de değişir. **Takip listesi** Transfer → Takip.
+- **Ön sözleşme**: sözleşmesinin son yılındaki oyuncuyla 19. haftadan itibaren bonservissiz anlaşılır, oyuncu sezon sonunda katılır (maaş talebi ~%10 yüksek). Rakipler de sözleşmesi biten (özellikle mutsuz) oyuncularınızla ön sözleşme yapabilir; sonra yenileme mümkün olmaz.
+- **Takas**: teklif ekranında kadronuzdan bir oyuncuyu bonservise ekleyin. Karşı kulüp onu mevki ihtiyacına, yaşına ve kadrosuna katkısına göre değerler; oyuncu gitmeye razı olmalıdır.
+
+## Ekonomi ve kulüp yönetimi
+- **Haftalık nakit akışı** transfer bütçesine işlenir: maç günü geliri (kapasite × doluluk × bilet), sponsorluk, galibiyet/hedef primleri, tesis ve stadyum giderleri. Bütçe ekranında bu sezon / geçen sezon gelir tablosu.
+- **Doluluk**: itibar, son 5 maç formu, taraftar memnuniyeti ve bilet fiyatı (Düşük / Normal / Yüksek).
+- **Sponsorluk**: her sezon 3 teklif (garantili / performans primli / 3 sezonluk sabit). 2. haftaya kadar seçilmezse garantili teklif imzalanır. Taraftar memnuniyeti teklif tutarını etkiler.
+- **Tesisler**: antrenman tesisi (23 yaş altı gelişim, sakatlık süresi), stadyum genişletme (+%10 kapasite, yönetim onayı), altyapı ve scout. Her seviye bakım gideri getirir.
+- **Taraftar memnuniyeti**: sonuçlar, bilet fiyatı, yıldız satışı / büyük transfer, kupa.
+- **Yönetimin güveni (0-100)**: hedefe göre sıralama (8. haftadan itibaren haftalık), finansal disiplin (eksi bütçe, maaş aşımı), taraftar, kupalar; sezon sonunda hedef sonucu. Sezon sonunda 25 altı → kovulma (küme düşme ve üst üste 2 hedef kaçırma kuralları devam eder). 75 üstü → güven primi. Talepler: ek transfer bütçesi (güven ≥ 65, sezonda bir), stadyum genişletme (güven ≥ 55).
