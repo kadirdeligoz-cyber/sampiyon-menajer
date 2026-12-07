@@ -679,11 +679,11 @@ function confCls(v) { return v >= 60 ? 'good' : v >= 35 ? 'warn' : 'bad'; }
 function meter(v) { return `<span class="bar" style="display:block;margin-top:3px"><i style="width:${Math.round(v)}%;background:var(--${confCls(v) === 'good' ? 'good' : confCls(v) === 'warn' ? 'warn' : 'bad'})"></i></span>`; }
 function finTable(f, title) {
   if (!f) return '';
-  const inc = (f.gate || 0) + (f.sponsor || 0) + (f.bonus || 0) + (f.prize || 0); const op = inc + (f.upkeep || 0);
+  const inc = (f.gate || 0) + (f.sponsor || 0) + (f.tv || 0) + (f.bonus || 0) + (f.prize || 0); const op = inc + (f.upkeep || 0) + (f.wages || 0);
   const r = (l, v, cls) => `<div class="li small" style="cursor:default"><span class="grow">${l}</span><b class="${cls || (v >= 0 ? '' : 'bad')}">${v >= 0 ? '' : '−'}${M(Math.abs(v))}</b></div>`;
   return `<h2>${title}</h2><div class="card"><div class="list">
-    ${r('Maç günü geliri' + (f.games ? ' <span class="mut tiny">(ort. ' + Math.round(f.att / f.games).toLocaleString('tr-TR') + ' seyirci)</span>' : ''), f.gate || 0)}${r('Sponsorluk', f.sponsor || 0)}${f.bonus ? r('Sponsor primleri', f.bonus) : ''}${f.prize ? r('Ödül / yönetim desteği', f.prize) : ''}
-    ${r('Tesis ve stadyum giderleri', f.upkeep || 0)}${r('<b>Faaliyet sonucu</b>', op, op >= 0 ? 'good' : 'bad')}
+    ${r('Maç günü geliri' + (f.games ? ' <span class="mut tiny">(ort. ' + Math.round(f.att / f.games).toLocaleString('tr-TR') + ' seyirci)</span>' : ''), f.gate || 0)}${r('Sponsorluk', f.sponsor || 0)}${f.tv ? r('Yayın ve ticari gelir', f.tv) : ''}${f.bonus ? r('Sponsor primleri', f.bonus) : ''}${f.prize ? r('Ödül / yönetim desteği', f.prize) : ''}
+    ${f.wages ? r('Maaşlar', f.wages) : ''}${r('Tesis ve stadyum giderleri', f.upkeep || 0)}${inc > 0 && f.wages ? `<div class="li tiny mut" style="cursor:default"><span class="grow">Maaş / gelir oranı</span><b class="${-f.wages / inc > 0.7 ? 'bad' : ''}">%${Math.round(-f.wages / inc * 100)}</b></div>` : ''}${r('<b>Faaliyet sonucu</b>', op, op >= 0 ? 'good' : 'bad')}
     ${f.tIn ? r('Oyuncu satışları', f.tIn) : ''}${f.tOut ? r('Oyuncu alımları (peşin)', f.tOut) : ''}${f.invest ? r('Tesis yatırımları', f.invest) : ''}</div></div>`;
 }
 // Bütçe aktarımı
@@ -696,7 +696,8 @@ SCREENS.finance = () => {
   return { title: 'Bütçe', sub: esc(t.name), html: `
     <div class="card"><div class="kv"><div><span>Transfer bütçesi</span><b class="${t.transferBudget < 0 ? 'bad' : ''}">${M(t.transferBudget)}</b></div><div><span>Maaş bütçesi</span><b>${M(t.wageBudget)}/hf</b></div>
       <div><span>Mevcut maaşlar</span><b>${M(bill)}/hf</b></div><div><span>Boş maaş alanı</span><b class="${free > 0 ? 'good' : 'bad'}">${M(free)}/hf</b></div></div>
-      <p class="tiny mut" style="margin:8px 0 0">Maç günü, sponsorluk ve tesis giderleri her hafta transfer bütçesine işlenir. Bütçe eksiye düşerse yönetimin güveni hızla azalır.</p></div>
+      ${(() => { const wk = CM.weeklyCashFlow(t); return `<div class="kv" style="margin-top:6px"><div><span>Tahmini haftalık net</span><b class="${wk.net >= 0 ? 'good' : 'bad'}">${wk.net >= 0 ? '+' : '−'}${M(Math.abs(wk.net))}</b></div><div><span>Yayın ve ticari</span><b>${M(CM.tvIncome(t))}/sezon</b></div></div>`; })()}
+      <p class="tiny mut" style="margin:8px 0 0">Transfer bütçesi kulübün kasasıdır: maç günü, sponsorluk, yayın gelirleri her hafta eklenir; maaşlar ve tesis giderleri her hafta düşülür. Maaş bütçesi yönetimin izin verdiği üst sınırdır. Kasa eksiye düşerse yönetimin güveni hızla azalır.</p></div>
     <h2>Forma sponsoru</h2>
     ${t.sponsorOffers && !sp ? `<div class="list">${t.sponsorOffers.map((o, i) => `<div class="card"><div class="row"><div class="grow"><b>${esc(o.name)}</b><div class="small mut">${o.desc}</div></div><b>${M(o.base)}<span class="tiny mut">/sezon</span></b></div>
         ${o.winBonus ? `<div class="small" style="margin-top:4px">Galibiyet primi ${M(o.winBonus)} · Hedef primi ${M(o.targetBonus)}</div>` : ''}<button class="btn block ${i === 0 ? 'pri' : ''}" style="margin-top:8px" data-act="sponsor" data-i="${i}">Anlaş${o.years > 1 ? ' (' + o.years + ' sezon)' : ''}</button></div>`).join('')}</div>`
@@ -711,7 +712,7 @@ SCREENS.finance = () => {
     ${(() => { const pay = (G().payables || []).filter(x => x.from === t.id || x.to === t.id); if (!pay.length) return ''; const sum = pay.reduce((a, x) => a + (x.to === t.id ? x.amount : -x.amount), 0);
       return `<h2>Taksitler</h2><div class="card"><div class="list">${pay.map(x => `<div class="li small" style="cursor:default"><div class="grow">${esc(x.name)} · ${x.to === t.id ? esc(team(x.from).name) + "'dan alacak" : esc(team(x.to).name) + "'a borç"}<div class="tiny mut">${CM.seasonLabel(x.due)} sezon başında</div></div><b class="${x.to === t.id ? 'good' : 'bad'}">${x.to === t.id ? '+' : '−'}${M(x.amount)}</b></div>`).join('')}</div><div class="small" style="margin-top:6px">Net: <b class="${sum >= 0 ? 'good' : 'bad'}">${M(sum)}</b></div></div>`; })()}
     <h2>Transfer → Maaş</h2>
-    <div class="card"><p class="small mut" style="margin-top:0">Haftalık her €1 maaş bütçesi için transfer bütçesinden €${R.toWage} düşülür. Maaş bütçesi kalıcıdır, sonraki sezonlara devreder.</p>
+    <div class="card"><p class="small mut" style="margin-top:0">Maaş sınırını haftalık €1 yükseltmek için yönetim kasadan €${R.toWage} ayırır. Maaşların kendisi de her hafta kasadan ödenir; sınır kalıcıdır.</p>
       <div class="chips" style="flex-wrap:wrap;overflow:visible">${up.map(a => `<button class="chip" data-act="budget" data-w="${a}">+${M(a)}/hf <span class="mut">(${M(a * R.toWage)})</span></button>`).join('') || '<span class="mut small">Transfer bütçesi yetersiz.</span>'}</div></div>
     <h2>Maaş → Transfer</h2>
     <div class="card"><p class="small mut" style="margin-top:0">Yalnızca kullanılmayan maaş alanı aktarılabilir. Haftalık her €1 için transfer bütçesine €${R.toTransfer} eklenir.</p>

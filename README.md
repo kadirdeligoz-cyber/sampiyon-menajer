@@ -81,3 +81,9 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Oyuncu rolleri**: her mevkide 2-4 rol (örn. bek / hücum beki, ön libero / oyun kurucu, kanat / ters kanat, hedef forvet / sahte 9). Rol uygunluğu oyuncunun anahtar özelliklerine göre hesaplanır; düşük uygunlukta rol kazanımı azalır.
 - **Rakip yapay zekâ**: favori takımlar önde basar, zayıf takımlar derin blok kurar; 68'den sonra gerideyse hücuma, 80'den sonra 1 farkla öndeyse savunmaya geçer.
 - **Maç içi görselleştirme**: canlı maçta 5 dakikalık momentum grafiği (taktik/oyuncu değişikliği ve gol işaretleriyle), topla oynama, xG, şut, top kapma. Maç sonunda "Maçın akışı", atak bölgeleri (sol/orta/sağ) ve her taktik değişikliğinin öncesi/sonrası etkisi.
+
+## Maaşlar ve nakit akışı
+- Transfer bütçesi kulübün **kasasıdır**. Maaşlar her hafta kasadan düşer; maaş bütçesi yalnızca yönetimin izin verdiği üst sınırdır.
+- **Yayın ve ticari gelir** (haftalık): itibarla artan pay + ligin eşit dağıtılan havuzu. Ligdeki medyan maaş/gelir oranı ≈ %60; Real Madrid, Barcelona, Galatasaray gibi yüksek bordrolu kulüpler başlangıçta zararda.
+- **Sıralama ödülü** ligin ortalama gelir tabanına orantılı (şampiyon ≈ %55, son ≈ %3); yapay zekâ kasalarının sezonlar içinde şişmesi engellendi. Ekside kalan yapay zekâ kulübünün kasasını sezon başında sahibi kapatır.
+- Bütçe ekranı: tahmini haftalık net, sezonluk gelir tablosunda maaşlar ve maaş/gelir oranı. Maaş sınırı aktarımı: +€1/hf sınır = €20 kasa, −€1/hf = +€10.

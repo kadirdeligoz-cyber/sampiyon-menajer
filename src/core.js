@@ -1496,6 +1496,15 @@ function upkeepSeason(t) {
   const fc = facilitiesOf(t), ac = academyOf(t);
   return Math.round(finBase(t) * (0.022 * fc.train + 0.022 * ac.fac + 0.013 * ac.scout) + fc.cap * 40 * ((LEAGUES.find(l => l.id === t.league) || {}).money || 1));
 }
+// Yayın + ticari gelir (sezonluk): itibarla artan pay + ligin eşit dağıtılan havuzu
+function leagueMeanBase(lid) { const L = G.leagues.find(l => l.id === lid); if (!L) return 0; return L.teams.reduce((s, id) => s + finBase(G.teams[id]), 0) / L.teams.length; }
+function tvIncome(t, mB) { return Math.round(finBase(t) * (0.2 + 0.7 * Math.max(0, (t.rep - 60) / 35)) + (mB == null ? leagueMeanBase(t.league) : mB) * 0.1); }
+// Tahmini haftalık nakit akışı (iç saha maçı haftaların yarısı varsayımıyla)
+function weeklyCashFlow(t) {
+  const inc = Math.round(gateIncome(t).money * 0.5 + (t.sponsor ? t.sponsor.base : (t.sponsorOffers && t.sponsorOffers[0] ? t.sponsorOffers[0].base : 0)) / SEASON_WEEKS + tvIncome(t) / SEASON_WEEKS);
+  const out = wageBill(t) + Math.round(upkeepSeason(t) / SEASON_WEEKS);
+  return { inc, out, net: inc - out };
+}
 function trainFacilityCost(t) { const fc = facilitiesOf(t); if (fc.train >= FACILITY_MAX) return null; const L = LEAGUES.find(l => l.id === t.league); return roundMoney(1.2e6 * Math.pow(fc.train + 1, 2) * (L.money || 1)); }
 function stadiumCost(t) { const fc = facilitiesOf(t); if (fc.cap >= 90000) return null; const L = LEAGUES.find(l => l.id === t.league); return roundMoney(Math.round(fc.cap * 0.1) * 2500 * (L.money || 1)); }
 function upgradeFacility(kind) {
@@ -1538,7 +1547,7 @@ function chooseSponsor(i) {
 
 // Sezon muhasebesi (kullanıcı)
 function finAdd(k, v) {
-  if (!G.fin || G.fin.season !== G.season) { if (G.fin) G.finPrev = G.fin; G.fin = { season: G.season, gate: 0, sponsor: 0, bonus: 0, upkeep: 0, prize: 0, tIn: 0, tOut: 0, invest: 0, att: 0, games: 0 }; }
+  if (!G.fin || G.fin.season !== G.season) { if (G.fin) G.finPrev = G.fin; G.fin = { season: G.season, gate: 0, sponsor: 0, tv: 0, bonus: 0, wages: 0, upkeep: 0, prize: 0, tIn: 0, tOut: 0, invest: 0, att: 0, games: 0 }; }
   G.fin[k] = (G.fin[k] || 0) + v;
 }
 function weeklyEconomy(w) {
@@ -1552,19 +1561,21 @@ function weeklyEconomy(w) {
     if (tie.hg == null) continue; const h = G.teams[tie.h], a = G.teams[tie.a]; if (!h || !a) continue;
     const gi = gateIncome(h, tie.neutral ? 1.5 : 1); const half = Math.round(gi.money / 2); pay(h, 'gate', half); pay(a, 'gate', half);
   }
-  for (const L of G.leagues) for (const id of L.teams) {
+  for (const L of G.leagues) { const mB = leagueMeanBase(L.id); for (const id of L.teams) {
     const t = G.teams[id]; if (done.has(id)) continue; done.add(id);
     if (t.id !== G.userTeam && !t.sponsor) setupSponsor(t);
     if (t.id === G.userTeam && !t.sponsor && G.week >= 2 && t.sponsorOffers) chooseSponsor(0);
     if (t.sponsor) pay(t, 'sponsor', Math.round(t.sponsor.base / SEASON_WEEKS));
     pay(t, 'upkeep', -Math.round(upkeepSeason(t) / SEASON_WEEKS));
+    pay(t, 'tv', Math.round(tvIncome(t, mB) / SEASON_WEEKS));
+    pay(t, 'wages', -wageBill(t));
     // galibiyet primi + taraftar memnuniyeti
     const row = L.table[id]; const last = row.form.length && row.p > 0 && (L.fixtures[w] || []).some(f => f.h === id || f.a === id) ? row.form[row.form.length - 1] : null;
     if (last === 'G' && t.sponsor && t.sponsor.winBonus) pay(t, 'bonus', t.sponsor.winBonus);
     let fd = last === 'G' ? 2 : last === 'M' ? -2 : 0;
     fd += TICKET[t.ticket || 'normal'].fan + (60 - fansOf(t)) * 0.1;
     t.fans = clamp(fansOf(t) + fd, 0, 100);
-  }
+  } }
   if (G.userTeam) boardWeekly(w);
 }
 
@@ -1645,10 +1656,11 @@ function startNewSeason(newTeamId) {
   const sum = G.lastSummary;
   // 1) Lig ödülleri ve itibar
   for (const rec of sum.leagues) {
-    const n = rec.table.length; const LD = LEAGUES.find(l => l.id === rec.id);
+    const n = rec.table.length; const LD = LEAGUES.find(l => l.id === rec.id); const mB = leagueMeanBase(rec.id);
     rec.table.forEach((r, i) => {
       const t = G.teams[r.id];
-      const prize = roundMoney((n - i) * 1.2e6 * (LD.money || 1) * (20 / n) + (i === 0 ? 8e6 : 0));
+      // sıralama ödülü: ligin ortalama gelir tabanına orantılı (şampiyon ≈ %55, son ≈ %3)
+      const prize = roundMoney(mB * 0.4 * (n - i) / n + (i === 0 ? mB * 0.15 : 0));
       t.transferBudget += prize; if (t.id === G.userTeam) finAdd('prize', prize);
       const exp = 92 + LD.repBase - i * 2.35 * 19 / (n - 1); t.rep = clamp(Math.round(t.rep + (exp - t.rep) * 0.12 + (i < 3 ? 1 : 0)), 30, 96);
     });
@@ -1724,6 +1736,8 @@ function startNewSeason(newTeamId) {
   // 6) Yeni fikstür
   G.season++; G.week = 0; G.negotiations = {}; G.inbox = []; G.lastUserMatch = null;
   settlePayables();
+  // yapay zekâ kulüpleri: ekside kalan kasayı sahip/kredi kapatır (iflas sarmalını önler)
+  for (const tid in G.teams) { const t = G.teams[tid]; if (tid !== G.userTeam && t.transferBudget < 0) t.transferBudget = roundMoney(finBase(t) * 0.05); }
   for (const tid in G.teams) setupSponsor(G.teams[tid]);
   if (G.board && G.board.conf != null) {
     const ut = G.teams[G.userTeam];
@@ -1956,7 +1970,7 @@ function cupStatus(tid) {
 
 // ---------------------------------------------------------------- BÜTÇE AKTARIMI
 // Haftalık maaş bütçesi kalıcıdır, transfer bütçesi tek seferliktir; bu yüzden oranlar asimetrik (gidip gelerek para üretilemez).
-const BUDGET_RATE = { toWage: 100, toTransfer: 50 };
+const BUDGET_RATE = { toWage: 20, toTransfer: 10 };
 function budgetTransfer(weekly) {
   const t = G.teams[G.userTeam]; weekly = Math.round(weekly);
   if (!weekly) return { ok: false, msg: 'Tutar girin.' };
@@ -2033,7 +2047,7 @@ Object.assign(CM, {
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
   Match, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
-  offerContract, sellToOffer, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
+  offerContract, sellToOffer, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
   willingToJoin, preEligible, settlePreContracts, aiPreContracts, swapWorth, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
   CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,

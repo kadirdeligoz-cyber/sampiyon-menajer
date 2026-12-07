@@ -417,4 +417,15 @@ t('taktik profili: talimatlar beklenen etki çubuklarına yansır', () => {
   assert(hi.fatigue > lo.fatigue && hi.risk > lo.risk && hi.attacks > lo.attacks && hi.wide > lo.wide);
   u4.ins = { tempo: -1 }; const sl = CM.tacticProfile(u4); u4.ins = { tempo: 1 }; assert(sl.poss > CM.tacticProfile(u4).poss && sl.quality > CM.tacticProfile(u4).quality); u4.ins = {};
 });
+t('maaşlar nakit gider: haftalık kasadan düşer, yayın geliri eklenir, maaş/gelir oranı makul', () => {
+  const G = CM.G; const u = G.teams[G.userTeam]; const w = G.week;
+  const before = JSON.parse(JSON.stringify(G.fin || {})); const fs = G.fin && G.fin.season;
+  CM.weeklyEconomy(w);
+  const d = k => (G.fin[k] || 0) - (fs === G.fin.season ? (before[k] || 0) : 0);
+  assert.strictEqual(-d('wages'), CM.wageBill(u)); assert(d('tv') > 0);
+  // maaşı yüksek bir oyuncu kasayı daha çok eritir
+  const cf0 = CM.weeklyCashFlow(u).net; const p = G.players[u.players[0]]; const w0 = p.wage; p.wage += 50000; assert.strictEqual(CM.weeklyCashFlow(u).net, cf0 - 50000); p.wage = w0;
+  const r = []; for (const L of G.leagues) for (const id of L.teams) { const t = G.teams[id]; const cf = CM.weeklyCashFlow(t); r.push(CM.wageBill(t) / cf.inc); }
+  r.sort((a, b) => a - b); const med = r[r.length >> 1]; assert(med > 0.45 && med < 0.8, 'medyan maaş/gelir ' + med.toFixed(2));
+});
 process.exit(fails ? 1 : 0);
