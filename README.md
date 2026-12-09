@@ -24,7 +24,7 @@ node tests/e2e.js
 - **Güç modeli:** 19 özellik (1-20) → mevkiye göre ağırlıklı "yetenek" (1-100). Yabancı mevki: uyum katsayısı (0.25–0.9).
 - **Maç motoru:** dakika bazlı. Orta saha gücü → topa sahip olma; hücum/savunma oranı → pozisyon; bitiricilik/kaleci → gol. Kondisyon, moral, form, diziliş, oyun anlayışı, iç saha avantajı ve kırmızı kart (eksik oyuncu) gücü doğrudan değiştirir.
 - **Küme düşme:** Her ligin 5 takımlık alt lig havuzu var (oynanmaz); düşen 3 takım havuza iner, havuzdan en güçlü 3 takım çıkar. Liglerdeki takım sayısı her zaman 100.
-- **Transfer dönemleri:** 1-4. ve 19-22. haftalar. Serbest oyuncular her zaman imzalanabilir.
+- **Transfer dönemleri:** 1-5. (2 hafta hazırlık + ilk 3 lig haftası) ve 20-23. haftalar (ekranda gösterilen hafta numarası). Serbest oyuncular her zaman imzalanabilir. Kapalı dönemde de oyuncularınıza teklif gelir (yarı sıklıkta); kabul ederseniz anlaşma kaydedilir, oyuncu dönem açılınca (ara dönem ya da yeni sezon başı) ayrılır.
 
 
 ## Gerçek veri (2026-27)
@@ -33,10 +33,10 @@ node tests/e2e.js
 - Oyuncu: `Ad Soyad,MEVKİ,yaş,yetenek(1-100),ülke` — `;` ile ayrılır. Mevkiler: GK DR DC DL DM MR MC ML AMR AMC AML ST.
 - `pool`: alt lig havuzu (son sezon küme düşenler + adaylar); kadroları üretilir.
 - 22 oyuncudan az kadrolar eksik mevkilerde kurgusal oyuncularla tamamlanır. Altyapı ve serbest oyuncular kurgusaldır.
-- **Süper Lig**: 18 kulübün kadrosu Eylül 2026 güncel kadrolarına göre (yaz 2026 transferleri, yükselen Erzurumspor / Amed / Çorum dahil), gerçek stadyum kapasiteleriyle. Kaynak: Wikipedia kulüp ve oyuncu sayfaları (kadro, uyruk, doğum tarihi, mevki); Erzurumspor için Transfermarkt kadro ekranı (yaş, mevki, piyasa değeri). Kadrolar oyunun sınırına göre en fazla 25 oyuncuya kısaltılır (en düşük altyapı oyuncuları çıkarılır).
-  - Önceki veride olan oyuncuların yetenekleri korunur. Yeni oyuncuların yetenekleri **tahmindir**: tanınan oyuncular elle; diğerleri yaşa göre ayarlanıp kulübün ilk 16 ortalaması Transfermarkt 26/27 ortalama piyasa değerine (`66 + 3,2·log2(ort. değer, Mn €)`) yaklaşacak şekilde kalibre edilir.
+- **Süper Lig**: 18 kulübün kadrosu Eylül 2026 güncel kadrolarına göre (yaz 2026 transferleri, yükselen Erzurumspor / Amed / Çorum dahil), gerçek stadyum kapasiteleriyle. Kaynak: Wikipedia kulüp ve oyuncu sayfaları (kadro, uyruk, doğum tarihi, mevki); Erzurumspor, Galatasaray, Beşiktaş ve Trabzonspor için Transfermarkt kadro ekranı (yaş, mevki, piyasa değeri). Kadrolar oyunun sınırına göre en fazla 25 oyuncuya kısaltılır (en düşük altyapı oyuncuları çıkarılır).
+  - Önceki veride olan oyuncuların yetenekleri korunur. Yeni oyuncuların yetenekleri **tahmindir**: tanınan oyuncular elle; Transfermarkt ekranı olan kulüplerde piyasa değerinden regresyonla (`64,75 + 3,01·log2(değer) + 1,85·(yaş−29)⁺ − 1,12·(23−yaş)⁺`; eski verideki 51 oyuncuya uydurulmuş, R² 0,81, hata ±2,4); diğerleri yaşa göre ayarlanıp kulübün ilk 16 ortalaması Transfermarkt 26/27 ortalama piyasa değerine (`66 + 3,2·log2(ort. değer, Mn €)`) yaklaşacak şekilde kalibre edilir.
   - Süper Lig'e transfer olan diğer lig oyuncuları (ör. Salah, Vlahović, Leão, Lukaku) eski kulüplerinden çıkarıldı. Diğer dört ligin kadroları 2025-26 sezon sonu bilgisine dayanır; yaz 2026 transferleri eksik olabilir.
-- Almanya ve Türkiye 18 takım (34 maç); 38 haftalık takvimde 4 milli ara haftası vardır.
+- Almanya ve Türkiye 18 takım (34 maç); kalan boş haftalar kupa turu / milli ara olarak dağıtılır.
 - Logolar kullanılmaz; armalar kulüp renklerinden üretilen genel şekillerdir.
 
 ## Oynamak
@@ -47,7 +47,7 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Yönetim:** Hedef sezon başında sabitlenir (Şampiyonluk ≤2., İlk 4, İlk yarı, Orta sıralar, Ligde kalmak). Üst üste 2 sezon tutmazsa ya da küme düşülürse kovulma; yeni kulüpte sayaç sıfırlanır.
 - **Altyapı:** Tesis ve gençlik scoutu 1-5. seviye; genç sayısı, başlangıç kalitesi/potansiyel, büyük yetenek şansı, 21 yaş altı gelişim hızı.
 - **Pazarlık:** Bonservis 3, sözleşme 4 deneme; ardından 1 revize "son teklif" (biraz daha esnek eşik, sonuç kesin).
-- **Takvim:** 40 hafta. 0. hafta sezon açılışı ve Türkiye Süper Kupası (lig şampiyonu – kupa galibi, aynıysa lig ikincisi; tarafsız saha).
+- **Takvim:** 41 hafta. İlk 2 hafta **hazırlık dönemi** (lig maçı yok, transfer açık, teklifler alınır); 0. hafta Türkiye Süper Kupası (lig şampiyonu – kupa galibi; kupa galibi aynı takımsa ya da ligde değilse lig ikincisi; tarafsız saha). Lig 3. haftada başlar.
 - **Türkiye Kupası:** 18 Süper Lig + 5 alt lig takımı; itibarı en yüksek 9 kulüp 1. turu oynamaz. 5 tur tek maç eleme (Süper Lig'in boş haftalarında), beraberlikte penaltılar, final tarafsız saha. Kupa golleri lig istatistiğine sayılmaz.
 
 ## Oyuncu gelişimi ve moral
@@ -55,7 +55,8 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - Son 8 maçtaki oynama süresi beklentinin altında kalırsa moral düşer → **şikâyet** → **transfer talebi** (bonservis ~%15 düşer, teklifler artar).
 - **Görüşme** (4 haftada bir): forma sözü (6 hafta; tutulmazsa transfer talebi), övgü, eleştiri — etkisi form ve kişiliğe bağlı.
 - **Antrenman yoğunluğu**: Hafif / Normal / Yoğun → gençlerin gelişim hızı, maç içi sakatlık riski ve süresi, haftalık toparlanma.
-- **Gelişim**: 21. haftada ve sezon sonunda; yaş, potansiyel, oynama süresi, antrenman ve altyapı tesisleri belirler.
+- **Gelişim**: 22. haftada ve sezon sonunda; yaş, potansiyel, oynama süresi, antrenman ve altyapı tesisleri belirler.
+- **Performans gelişimi**: maç puanı ve gol+asist/maç, mevki grubunun ortalamasına (0) ve ilk %10'una (1) göre bir **performans endeksine** çevrilir (oyuncu ekranında "Sezon performansı"). Düzenli oynayan (maçların %40'ı, en az 5 maç) ve endeksi 0,4'ün üstünde olan oyuncu ek gelişim alır: gençlerde daha çok, 30+ yaşta düşüşü yavaşlatır. Düzenli oynayıp −0,2'nin altında kalanın gelişimi hafifçe yavaşlar (lig geneli yetenek enflasyonunu sınırlamak için; 3 sezonluk simülasyonda ilk 11 ortalaması +1,3 yerine +2,0 arttı). Sezonun iki yarısında da "Çok iyi" (≥0,6) kalan oyuncuya sezon sonunda **istikrar bonusu** (×1,5) ve gerekirse potansiyel artışı; kulübünüzdeyse haber düşer. Eşikler simülasyondan ölçüldü (ör. forvet: puan 6,80 → 7,37, G+A/maç 0,32 → 0,63).
 - **Sakatlık dönüşü**: uzun sakatlık sonrası düşük kondisyon; 29+ yaşta 6+ haftalık sakatlıkta fiziksel kayıp riski.
 - **Soyunma odası** uyumu ortalama moral ve mutsuz oyuncu sayısından hesaplanır; moral maç performansını ±%6 etkiler.
 
@@ -67,7 +68,9 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Sözleşme maddeleri**: imza parası, serbest kalma bedeli, rol vaadi. Hepsi maaş talebini düşürür; düşük madde rakiplerin oyuncuyu kapmasına, tutulmayan rol vaadi daha hızlı moral kaybına yol açar.
 - **Kiralığa gönderme**: oyuncuyu "Kiralık listesine koy" → transfer döneminde birinci veya alt lig kulüplerinden teklif gelir.
 - **Piyasa değeri** sezon performansı (ortalama puan) ve kalan sözleşme süresine göre de değişir. **Takip listesi** Transfer → Takip.
-- **Ön sözleşme**: sözleşmesinin son yılındaki oyuncuyla 19. haftadan itibaren bonservissiz anlaşılır, oyuncu sezon sonunda katılır (maaş talebi ~%10 yüksek). Rakipler de sözleşmesi biten (özellikle mutsuz) oyuncularınızla ön sözleşme yapabilir; sonra yenileme mümkün olmaz.
+- **Ön sözleşme**: sözleşmesinin son yılındaki oyuncuyla 20. haftadan itibaren (ara transfer dönemiyle) bonservissiz anlaşılır, oyuncu sezon sonunda katılır (maaş talebi ~%10 yüksek). Rakipler de sözleşmesi biten (özellikle mutsuz) oyuncularınızla ön sözleşme yapabilir; sonra yenileme mümkün olmaz.
+- **Karşı teklif**: oyuncunuza gelen teklife en fazla 3 kez karşı teklif verebilirsiniz (Transfer → Teklifler). Alıcının gizli bir üst sınırı vardır: talep altındaysa satış hemen olur; üstündeyse kulüp teklifini yükseltir ya da talep ne kadar aşırıysa o kadar yüksek ihtimalle görüşmeden çekilir (sınırın %60 üstü: kesin). Son turda kulüp üst sınırını "son teklif" olarak masada bırakır.
+- **Sözleşme yenileme**: seçilen süre içinde bulunulan sezonun sonundan itibaren işler (1 yıl kalan oyuncuya 2 yıl → 3 sezon). Süre seçeneklerinde bitiş tarihi gösterilir.
 - **Takas**: teklif ekranında kadronuzdan bir oyuncuyu bonservise ekleyin. Karşı kulüp onu mevki ihtiyacına, yaşına ve kadrosuna katkısına göre değerler; oyuncu gitmeye razı olmalıdır.
 
 ## Ekonomi ve kulüp yönetimi

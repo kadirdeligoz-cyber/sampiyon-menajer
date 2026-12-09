@@ -59,6 +59,7 @@ function playerStatus(p) {
   const t = [];
   if (p.inj > 0) t.push(`<span class="tag bad">Sakat ${p.inj}h</span>`);
   if (p.ban > 0) t.push(`<span class="tag bad">Cezalı ${p.ban}</span>`);
+  if (p.pendingSale) t.push(`<span class="tag acc">Satıldı → ${esc(CM.G.teams[p.pendingSale].short || CM.G.teams[p.pendingSale].name)}</span>`);
   if (p.listed) t.push('<span class="tag warn">Satışta</span>');
   if (p.pre) t.push(`<span class="tag ${p.team === G().userTeam ? 'bad' : 'info'}">Ön sözleşme: ${esc(G().teams[p.pre.to].short || G().teams[p.pre.to].name)}</span>`);
   if (p.loanListed) t.push('<span class="tag info">Kiralık listesinde</span>');
@@ -120,7 +121,7 @@ SCREENS.menu = () => {
     ${auto ? `<button class="btn pri block" data-act="continue">Devam et<div class="tiny" style="text-transform:none;letter-spacing:0;font-family:var(--f-body);font-weight:500">${esc(auto.team)} · ${esc(auto.season)} · ${auto.week}. hafta</div></button>` : ''}
     <button class="btn ${auto ? '' : 'pri'} block" data-act="go" data-s="newcareer">Yeni kariyer</button>
     <button class="btn block" data-act="go" data-s="load">Kariyer yükle</button>
-    <div class="card small mut"><b class="acc">Nasıl oynanır</b>Kulübünü seç → kadro ve taktiği ayarla → her hafta maç öncesi ekranından maçı canlı izle veya hızlı sonuçlandır. Transferler 1-4. ve 19-22. haftalarda açıktır; serbest oyuncular her zaman imzalanabilir. Sezon 40 haftadır: 0. hafta açılış (Türkiye Süper Kupası). Almanya ve Türkiye ligleri 18 takımlıdır (34 maç); Süper Lig'in boş haftalarında Türkiye Kupası turları oynanır. Son haftadan sonra sezon sonu ödülleri dağıtılır, her ligde son 3 takım küme düşer. Kadrolar 2025-26 sezon sonu bilgisine dayanır; yetenek puanları tahminidir.</div>` };
+    <div class="card small mut"><b class="acc">Nasıl oynanır</b>Kulübünü seç → kadro ve taktiği ayarla → her hafta maç öncesi ekranından maçı canlı izle veya hızlı sonuçlandır. Transferler 1-5. ve 20-23. haftalarda açıktır; kapalı dönemde gelen teklifleri kabul ederseniz oyuncu dönem açılınca gider. Serbest oyuncular her zaman imzalanabilir. Sezon 41 haftadır: ilk 2 hafta hazırlık dönemi (1. hafta Türkiye Süper Kupası), lig 3. haftada başlar. Almanya ve Türkiye ligleri 18 takımlıdır (34 maç); Süper Lig'in boş haftalarında Türkiye Kupası turları oynanır. Son haftadan sonra sezon sonu ödülleri dağıtılır, her ligde son 3 takım küme düşer. Süper Lig kadroları 2026-27 güncel kadrolarıdır, diğer ligler 2025-26 sezon sonu bilgisine dayanır; yetenek puanları tahminidir.</div>` };
 };
 
 // 2. Yeni kariyer
@@ -155,9 +156,9 @@ SCREENS.hub = () => {
       <div class="row">${crest(opp, 44)}<div class="grow"><h3 class="ell">${esc(opp.name)}</h3><div class="small mut">${oLg ? esc(oLg.name) + ' · ' : oL ? oPos + '. sırada · ' + oL.pts + ' puan · ' : f.cup ? 'Alt lig · ' : ''}${f.cup ? venue + ' · ' : ''}${stars(opp.rep)}</div></div></div>
       <button class="btn pri block" data-act="go" data-s="prematch">Maç öncesi</button></div>`;
   }
-  else { const cupWk = CM.weekTies(g.week).length > 0; const lbl = g.week === 0 ? 'Sezon açılışı' : cupWk ? 'Kupa haftası' : 'Milli ara';
+  else { const cupWk = CM.weekTies(g.week).length > 0; const pre = g.week < CM.PRESEASON; const lbl = pre ? 'Hazırlık dönemi ' + (g.week + 1) + '/' + CM.PRESEASON : cupWk ? 'Kupa haftası' : 'Milli ara';
     next = `<div class="card"><div class="row"><h2 class="grow">${g.week + 1}. hafta · ${lbl}</h2><span class="tag ${wn ? 'good' : ''}">${wn ? 'Transfer açık' : 'Transfer kapalı'}</span></div>
-      <p class="mut small" style="margin:0 0 10px">${g.week === 0 ? 'Hazırlık haftası: kadronuzu ve transferlerinizi planlayın. Lig gelecek hafta başlıyor.' + (cupWk && t.league === 'TUR' ? ' Bu hafta Türkiye Süper Kupası oynanıyor.' : '') : cupWk ? 'Bu hafta kupa maçları oynanıyor; takımınızın maçı yok.' : 'Bu hafta liginizde maç yok. Diğer ligler oynamaya devam ediyor.'}</p>
+      <p class="mut small" style="margin:0 0 10px">${pre ? 'Hazırlık dönemi: kadronuzu, taktiğinizi ve transferlerinizi planlayın; gelen teklifleri değerlendirin. ' + (g.week === CM.PRESEASON - 1 ? 'Lig gelecek hafta başlıyor.' : 'Lig ' + (CM.PRESEASON + 1) + '. haftada başlıyor.') + (cupWk && t.league === 'TUR' ? ' Bu hafta Türkiye Süper Kupası oynanıyor.' : '') : cupWk ? 'Bu hafta kupa maçları oynanıyor; takımınızın maçı yok.' : 'Bu hafta liginizde maç yok. Diğer ligler oynamaya devam ediyor.'}</p>
       <button class="btn pri block" data-act="skipweek">Haftayı geç</button></div>`; }
   const offers = g.inbox.filter(m => m.type === 'offer' || m.type === 'loan');
   const b = CM.board(); const onTrack = pos <= b.pos;
@@ -210,7 +211,10 @@ SCREENS.player = ({ id }) => {
       <div class="kv"><div><span>Piyasa değeri</span><b>${M(CM.valueOf(p))}</b></div><div><span>Maaş</span><b>${M(p.wage)}/hf</b></div><div><span>Sözleşme</span><b>${contractEnd(p)}</b></div><div><span>Moral</span><b>${moraleTxt(p.morale)}</b></div><div><span>Form (son 5)</span><b>${p.form.toFixed(2)}</b></div><div><span>Kondisyon</span><b>%${Math.round(p.cond)}</b></div>${p.clause ? `<div><span>Serbest kalma bedeli</span><b>${M(p.clause)}</b></div>` : ''}${mine && p.promisedRole && p.promisedRole.until >= g.season ? `<div><span>Sözleşmede rol vaadi</span><b>${p.promisedRole.role}</b></div>` : ''}</div></div>
     <div class="card"><div class="attrs">${grp('Teknik', CM.ATTRS.technical)}${grp(isGK ? 'Kalecilik' : 'Mental', isGK ? CM.ATTRS.goalkeeping : CM.ATTRS.mental)}${grp('Fiziksel', CM.ATTRS.physical)}${grp(isGK ? 'Mental' : 'Kalecilik', isGK ? CM.ATTRS.mental : CM.ATTRS.goalkeeping)}</div></div>
     <div class="card"><h2>Pozisyon uyumu</h2><div class="row wrap" style="gap:6px">${CM.POS.filter(x => x !== 'GK' || isGK).map(x => { const v = Math.round(CM.slotRating(p, x)); return `<span class="tag" style="font-size:12px">${CM.POS_TR[x]} <b class="${v >= abv - 3 ? 'good' : v >= abv * 0.8 ? 'warn' : 'bad'}">${v}</b></span>`; }).join('')}</div></div>
-    <div class="card"><h2>Bu sezon</h2><div class="kv"><div><span>Maç</span><b>${p.st.apps}</b></div><div><span>Gol / Asist</span><b>${p.st.goals} / ${p.st.assists}</b></div><div><span>Ort. puan</span><b>${p.st.rN ? CM.avgRating(p).toFixed(2) : '-'}</b></div><div><span>Kart (S/K)</span><b>${p.st.yc} / ${p.st.rc}</b></div><div><span>Kariyer maç</span><b>${p.career.apps}</b></div><div><span>Kariyer gol</span><b>${p.career.goals}</b></div></div></div>
+    <div class="card"><h2>Bu sezon</h2><div class="kv"><div><span>Maç</span><b>${p.st.apps}</b></div><div><span>Gol / Asist</span><b>${p.st.goals} / ${p.st.assists}</b></div><div><span>Ort. puan</span><b>${p.st.rN ? CM.avgRating(p).toFixed(2) : '-'}</b></div><div><span>Kart (S/K)</span><b>${p.st.yc} / ${p.st.rc}</b></div><div><span>Kariyer maç</span><b>${p.career.apps}</b></div><div><span>Kariyer gol</span><b>${p.career.goals}</b></div></div>
+      ${(() => { const v = CM.perfIndex(p); const lb = CM.perfLabel(v); const pl = p.perfLast && p.perfLast.season === CM.G.season - 1 ? p.perfLast : null;
+        return (lb ? `<div class="small" style="margin-top:8px">Sezon performansı: <b class="${v >= 0.6 ? 'good' : v >= 0.2 ? 'acc' : v < -0.4 ? 'bad' : ''}">${lb}</b>${v > 0.4 ? ' · gelişimi hızlandırıyor' + (p.perfH != null && p.perfH >= 0.6 && v >= 0.6 ? ' (istikrarlı: sezon sonu ×1,5)' : '') : v < -0.2 ? ' · gelişimi yavaşlıyor' : ''}</div>` : '<div class="tiny mut" style="margin-top:8px">Performans endeksi için düzenli forma gerekir (maçların %40\'ı, en az 5 maç).</div>')
+          + (pl && pl.bonus > 0 ? `<div class="tiny mut">Geçen sezon performans katkısı: +${pl.bonus} yetenek${pl.steady ? ' (istikrar bonusu)' : ''}</div>` : ''); })()}</div>
     ${mine ? moraleCard(p) : ''}
     ${actions}` };
 };
@@ -390,7 +394,13 @@ SCREENS.transfer = () => {
       <div class="list">${ps.map(p => `<button class="li" data-act="player" data-p="${p.id}">${posTag(p.pos)}<div class="grow"><div class="ell"><b>${esc(CM.pname(p))}</b> ${p.listed ? '<span class="tag warn">Satışta</span>' : ''}</div><div class="small mut ell">${p.age} yaş · ${p.team ? esc(team(p.team).name) : 'Serbest'} · ${M(CM.valueOf(p))}</div></div>${ab(CM.ability(p))}</button>`).join('') || '<div class="li mut">Sonuç yok.</div>'}</div>`;
   } else if (S.tTab === 'offers') {
     const offers = g.inbox.filter(m => m.type === 'offer' || m.type === 'loan');
-    body = offers.length ? `<div class="list">${offers.map(o => { const p = g.players[o.pid]; return `<div class="li" style="cursor:default;flex-wrap:wrap">${crest(team(o.from), 28)}<div class="grow small">${esc(o.text)}<div class="mut">Değer ${M(CM.valueOf(p))}</div></div><div class="row"><button class="btn sm pri" data-act="offer" data-id="${o.id}" data-y="1">Kabul</button><button class="btn sm" data-act="offer" data-id="${o.id}" data-y="0">Ret</button></div></div>`; }).join('')}</div>` : '<div class="card mut">Bekleyen teklif yok. Oyuncularınızı satış listesine koyarsanız diğer kulüpler transfer döneminde teklif yapar.</div>';
+    body = (offers.length && !CM.windowOpen() ? '<div class="msg warn small">Transfer dönemi kapalı: kabul ettiğiniz satış teklifleri anlaşma olarak kaydedilir, oyuncu dönem açılınca ayrılır.</div>' : '') + (offers.length ? `<div class="list">${offers.map(o => { const p = g.players[o.pid]; const canCo = o.type === 'offer' && CM.counterLeft(o) > 0; const co = S.co && S.co.id === o.id ? S.co : null;
+      return `<div class="li" style="cursor:default;flex-wrap:wrap">${crest(team(o.from), 28)}<div class="grow small">${esc(o.text)}<div class="mut">Değer ${M(CM.valueOf(p))}${o.type === 'offer' ? ' · Karşı teklif hakkı: ' + CM.counterLeft(o) : ''}</div></div><div class="row" style="flex-basis:100%;justify-content:flex-end;margin-top:6px"><button class="btn sm pri" data-act="offer" data-id="${o.id}" data-y="1">Kabul</button>${canCo ? `<button class="btn sm" data-act="coopen" data-id="${o.id}">Karşı teklif</button>` : ''}<button class="btn sm" data-act="offer" data-id="${o.id}" data-y="0">Ret</button></div>
+      ${co ? `<div style="flex-basis:100%;margin-top:8px"><div class="small mut">Talebiniz (şu anki teklif ${M(o.fee)})</div>
+        <div class="stepper"><button class="btn" data-act="costep" data-d="-1" aria-label="Azalt">−</button><div class="v">${M(co.ask)}</div><button class="btn" data-act="costep" data-d="1" aria-label="Artır">+</button></div>
+        <div class="chips">${[1.1, 1.2, 1.35, 1.5].map(x => `<button class="chip ${co.ask === CM.roundMoney(o.fee * x) ? 'on' : ''}" data-act="coset" data-v="${CM.roundMoney(o.fee * x)}">+%${Math.round((x - 1) * 100)}</button>`).join('')}</div>
+        <div class="tiny mut" style="margin:6px 0">Kulübün bir üst sınırı var: altındaysa satış hemen gerçekleşir, üstündeyse teklifini yükseltebilir ya da aşırı talepte görüşmeden çekilebilir.</div>
+        <div class="btns"><button class="btn" data-act="coclose">Vazgeç</button><button class="btn pri" data-act="cosend">Karşı teklifi gönder</button></div></div>` : ''}</div>`; }).join('')}</div>` : '<div class="card mut">Bekleyen teklif yok. Oyuncularınızı satış listesine koyarsanız diğer kulüpler transfer döneminde teklif yapar.</div>');
   } else if (S.tTab === 'short') {
     const ps = (g.shortlist || []).map(id => g.players[id]).filter(Boolean);
     body = ps.length ? `<div class="list">${ps.map(p => `<button class="li" data-act="${p.team && p.team !== t.id ? 'bid' : 'player'}" data-p="${p.id}">${posTag(p.pos)}<div class="grow"><div class="ell"><b>${esc(CM.pname(p))}</b> ${playerStatus(p)}</div><div class="small mut ell">${p.age} yaş · ${p.team ? esc(team(p.team).name) : 'Serbest'} · ${M(CM.valueOf(p))}${p.clause ? ' · Madde ' + M(p.clause) : ''}</div></div>${ab(CM.ability(p))}</button>`).join('')}</div>` : '<div class="card mut">Takip listeniz boş. Oyuncu sayfasında ☆ Takip et ile ekleyin.</div>';
@@ -441,7 +451,7 @@ SCREENS.offer = ({ id }) => {
   const g = G(); const p = g.players[id]; const u = userTeam();
   if (!p || !p.team || p.team === u.id) return { title: 'Teklif', html: '<div class="card mut">Bu oyuncuya teklif yapılamaz.</div>' };
   const s = team(p.team); const O = ofState(p.id); const val = CM.valueOf(p); const it = CM.interestOf(p, u);
-  const [stc, stt] = stanceOf(p); const wn = CM.windowName(); const k = g.season + ':' + (g.week <= 3 ? 'S' : 'W') + ':' + p.id;
+  const [stc, stt] = stanceOf(p); const wn = CM.windowName(); const k = g.season + ':' + (g.week <= CM.PRESEASON + 2 ? 'S' : 'W') + ':' + p.id;
   const n = g.negotiations[k] || {}; const shortlisted = (g.shortlist || []).includes(p.id);
   const itCls = it.v >= 55 ? 'good' : it.v >= 35 ? 'warn' : 'bad';
   let body;
@@ -502,7 +512,7 @@ function contractModal(pid, wage, years, msg) {
   wage = wage == null ? Math.round(d.wage * 0.9 / 50) * 50 : wage; years = years || d.years;
   S.ct = { pid, wage, years, terms: keep || { bonus: 0, clause: 0, role: null } };
   const T = S.ct.terms; const nat = CM.naturalRole(p, t);
-  const k = CM.G.season + ':' + (CM.G.week <= 3 ? 'S' : 'W') + ':' + pid; const bk = G().negotiations[k] || {};
+  const k = CM.G.season + ':' + (CM.G.week <= CM.PRESEASON + 2 ? 'S' : 'W') + ':' + pid; const bk = G().negotiations[k] || {};
   const deal = renew ? null : bk.deal || (bk.agreedFee ? CM.normDeal(bk.agreedFee) : null);
   const up = deal ? CM.dealUpfront(deal) : 0;
   const bonusOpts = [0, 10, 26, 52].map(x => Math.round(d.wage * x / 1000) * 1000);
@@ -512,8 +522,8 @@ function contractModal(pid, wage, years, msg) {
     ${msg || ''}
     <div class="small mut">Haftalık maaş · Bütçede kalan ${M(t.wageBudget - CM.wageBill(t) + (renew ? p.wage : 0))}</div>
     <div class="stepper"><button class="btn" data-act="wstep" data-d="-1">−</button><div class="v" id="wv">${M(wage)}</div><button class="btn" data-act="wstep" data-d="1">+</button></div>
-    <div class="small mut">Süre (yıl)</div>
-    <div class="chips">${[1, 2, 3, 4, 5].map(y => `<button class="chip ${y === years ? 'on' : ''}" data-act="yset" data-y="${y}">${y} yıl</button>`).join('')}</div>
+    <div class="small mut">Süre (yıl)${renew ? ' · yeni sözleşme mevcut sözleşme yerine bu sezonun sonundan itibaren işler' : ''}</div>
+    <div class="chips">${[1, 2, 3, 4, 5].map(y => `<button class="chip ${y === years ? 'on' : ''}" data-act="yset" data-y="${y}">${y} yıl · Haz ${G().season + y + (renew ? 1 : 0)}</button>`).join('')}</div>
     <div class="small mut" style="margin-top:8px">İmza parası (transfer bütçesinden, tek sefer)</div>
     <div class="chips">${bonusOpts.map(x => `<button class="chip ${T.bonus === x ? 'on' : ''}" data-act="ctbonus" data-v="${x}">${x ? M(x) : 'Yok'}</button>`).join('')}</div>
     <div class="small mut" style="margin-top:8px">Serbest kalma bedeli (düşük madde oyuncuyu cezbeder, ama rakipler ödeyip alabilir)</div>
@@ -968,7 +978,12 @@ const ACT = {
   list: d => { const p = G().players[+d.p]; p.listed = !p.listed; if (p.listed) p.loanListed = false; toast(p.listed ? 'Oyuncu satış listesine kondu.' : 'Oyuncu satış listesinden çıkarıldı.'); render(); },
   release: d => openModal(`<div class="hd"><h3 class="grow">Serbest bırak</h3><button class="iconbtn" data-act="close" aria-label="Kapat">✕</button></div><p>${esc(CM.pname(G().players[+d.p]))} ile sözleşme feshedilecek. Tazminat transfer bütçesinden ödenir: <b>${M(CM.releaseCost(G().players[+d.p]))}</b>.</p><div class="btns"><button class="btn" data-act="close">Vazgeç</button><button class="btn dng" data-act="release2" data-p="${d.p}">Onayla</button></div>`),
   release2: d => { const r = CM.releasePlayer(+d.p); closeModal(); toast(r.msg); if (r.status === 'released') back(); else render(); },
-  offer: d => { const r = CM.sellToOffer(+d.id, d.y === '1'); toast(r.msg); autosave(); render(); },
+  offer: d => { const r = CM.sellToOffer(+d.id, d.y === '1'); S.co = null; toast(r.msg); autosave(); render(); },
+  coopen: d => { const o = G().inbox.find(m => m.id === +d.id); if (!o) return; S.co = { id: o.id, ask: CM.roundMoney(o.fee * 1.2) }; render(); },
+  coclose: () => { S.co = null; render(); },
+  coset: d => { if (S.co) S.co.ask = +d.v; render(); },
+  costep: d => { if (!S.co) return; const st = S.co.ask >= 1e7 ? 5e5 : S.co.ask >= 1e6 ? 1e5 : 1e4; S.co.ask = Math.max(st, S.co.ask + st * (+d.d)); render(); },
+  cosend: () => { if (!S.co) return; const r = CM.counterOffer(S.co.id, S.co.ask); toast(r.msg); if (r.status !== 'error') S.co = null; autosave(); render(); },
   lgfx: d => { S.lg = d.l; render(); },
   fxmode: d => { S.params = { mode: d.m }; S.fxWeek = Math.min(CM.SEASON_WEEKS - 1, G().week); render(); },
   fxw: d => { S.fxWeek = Math.max(0, Math.min(CM.SEASON_WEEKS - 1, S.fxWeek + (+d.d))); render(); },
@@ -979,9 +994,9 @@ const ACT = {
   budget: d => { const r = CM.budgetTransfer(+d.w); toast(r.msg); if (r.ok) { autosave(); render(); } },
   academy: d => { const r = CM.upgradeAcademy(d.k); toast(r.msg); if (r.ok) { autosave(); render(); } },
   skipweek: () => {
-    CM.playWeek(null); autosave(); S.fxWeek = null;
+    const w0 = G().week; CM.playWeek(null); autosave(); S.fxWeek = null;
     if (G().week >= CM.SEASON_WEEKS) { CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); }
-    else { go('hub', {}, { reset: true }); toast('Milli ara geçildi.'); }
+    else { go('hub', {}, { reset: true }); toast(w0 < CM.PRESEASON ? 'Hazırlık haftası tamamlandı.' : 'Hafta geçildi.'); }
   },
   quick: () => {
     const t = userTeam(); if (CM.validateLineup(t).length) CM.autoSelect(t, true);

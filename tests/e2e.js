@@ -65,6 +65,11 @@ const path = require('path');
   await click('[data-act=lsend]'); if (await pg.locator('[data-act=lsend]').count()) await click('[data-act=lsend]');
   await shot('08e-kiralik'); step('kiralık: ' + (await pg.locator('#view .msg').count() ? await pg.locator('#view .msg').first().innerText() : 'imzalandı'));
   await click('#tabs [data-k=transfer]'); await click('[data-act=ttab][data-k=loans]'); await noHScroll('loans');
+  await pg.evaluate(() => { const g = CM.G; const u = g.teams[g.userTeam]; const b = Object.values(g.teams).find(x => x.tier === 1 && x.id !== u.id); const p = u.players.map(id => g.players[id]).filter(x => !x.loan && !x.pendingSale).pop(); b.transferBudget += 5e7; g.inbox.unshift({ id: g.nextMsg++, type: 'offer', pid: p.id, from: b.id, fee: 2e6, max: 2.3e6, rounds: 0, week: g.week, text: b.name + ', ' + CM.pname(p) + ' için 2 Mn € teklif etti.' }); });
+  await click('[data-act=ttab][data-k=offers]'); await click('[data-act=coopen] >> nth=0'); await shot('08e-karsi-teklif'); await noHScroll('counter');
+  await click('[data-act=coset] >> nth=3'); await click('[data-act=cosend]'); step('karşı teklif: ' + (await pg.locator('#toast').innerText().catch(() => '-')));
+  if (await pg.locator('[data-act=coopen]').count()) { await click('[data-act=coopen] >> nth=0'); await click('[data-act=coset] >> nth=0'); await click('[data-act=cosend]'); step('2. karşı teklif: ' + (await pg.locator('#toast').innerText().catch(() => '-'))); }
+  await shot('08f-karsi-teklif-sonuc');
   await shot('09-teklif');
   if (await pg.locator('.sheet').count() && await pg.locator('#modal').isVisible()) await click('[data-act=close]');
   // serbest oyuncu
@@ -74,7 +79,7 @@ const path = require('path');
   if (await pg.locator('#modal').isVisible()) await click('[data-act=close]');
   // canlı maç
   await click('#tabs [data-k=hub]'); await click('[data-act=go][data-s=cup]'); await shot('04e-kupa'); await noHScroll('cup');
-  await click('#tabs [data-k=hub]'); await click('[data-act=skipweek]'); await pg.waitForSelector('text=Maç öncesi');
+  await click('#tabs [data-k=hub]'); await click('[data-act=skipweek]'); if (await pg.locator('[data-act=skipweek]').count()) { await shot('04i-hazirlik-2'); step('hazırlık: ' + (await pg.locator('#view h2').first().innerText())); await click('[data-act=skipweek]'); } await pg.waitForSelector('[data-act=go][data-s=prematch]');
   await click('text=Maç öncesi'); await shot('10-maconcesi'); await noHScroll('prematch');
   await click('[data-act=go][data-s=scout]'); await shot('10e-rakip'); await noHScroll('scout');
   await pg.locator('text=Önerilen plan').scrollIntoViewIfNeeded(); await shot('10f-plan'); await click('[data-act=applyplan][data-m="1"]'); await click('[data-act=mplan][data-k=trail][data-v="1"]'); step('rakip analizi: plan uygulandı'); await click('[data-act=back]');
@@ -92,10 +97,11 @@ const path = require('path');
   await click('[data-act=afterresult]');
   // kaydet + yeniden yükle
   await pg.reload(); await click('[data-act=continue]'); await pg.waitForSelector('text=Maç öncesi');
-  const wk = await pg.evaluate(() => CM.G.week); if (wk !== 2) errs.push('yükleme sonrası hafta ' + wk); step('kaydet/yükle OK (hafta ' + wk + ')');
+  const wk = await pg.evaluate(() => CM.G.week); if (wk !== 3) errs.push('yükleme sonrası hafta ' + wk); step('kaydet/yükle OK (hafta ' + wk + ')');
   // sezon sonuna kadar hızlı sonuç
   let w, it = 0, euroShots = 0, euroGrp = false;
-  while ((w = await pg.evaluate(() => CM.G.week)) < 40 && it++ < 90) {
+  const CM_WEEKS = await pg.evaluate(() => CM.SEASON_WEEKS);
+  while ((w = await pg.evaluate(() => CM.G.week)) < CM_WEEKS && it++ < 95) {
     await click('#tabs [data-k=hub]');
     if (w >= 16 && !euroGrp && await pg.locator('text=⭐').count()) { euroGrp = true; await click('[data-act=go][data-s=cup]'); await shot('04h-avrupa'); await noHScroll('euro'); step('Avrupa: ' + (await pg.locator('#view .acc').first().innerText().catch(() => '-'))); await click('#tabs [data-k=hub]'); }
     const offers = await pg.locator('[data-act=offer][data-y="0"]').count(); if (offers) await click('[data-act=offer][data-y="0"]');

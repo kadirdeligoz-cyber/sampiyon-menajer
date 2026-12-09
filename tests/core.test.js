@@ -289,6 +289,67 @@ t('kiralık + opsiyon: opsiyon bedeli istenen bedelin altındaysa karşı teklif
   U().transferBudget = 200e6; const x = CM.exerciseOption(p.id); assert.strictEqual(x.status, 'signed', x.msg);
   assert.strictEqual(p.team, U().id); assert(!p.loan && p.contract >= 1);
 });
+t('karşı teklif: alıcının üst sınırı altında kabul, üstünde revize/çekilme, en fazla 3 tur', () => {
+  const u = U(); const g0 = CM.G; const buyer = Object.values(g0.teams).find(x => x.tier === 1 && x.id !== u.id && x.league === u.league);
+  const ps = u.players.map(id => g0.players[id]).filter(q => !q.loan);
+  const mk = (p, fee, max) => { const m = { id: g0.nextMsg++, type: 'offer', pid: p.id, from: buyer.id, fee, max, rounds: 0, week: g0.week, text: 'test' }; g0.inbox.unshift(m); return m; };
+  buyer.transferBudget = Math.max(buyer.transferBudget, 5e7);
+  // 1) üst sınırın altında → kabul ve satış
+  let p = ps[ps.length - 1]; let m = mk(p, 1e6, 1.3e6);
+  assert.strictEqual(CM.counterOffer(m.id, 9e5).status, 'error', 'mevcut tekliften düşük talep reddedilir');
+  let r = CM.counterOffer(m.id, 1.2e6); assert.strictEqual(r.status, 'accepted', r.msg); assert.strictEqual(p.team, buyer.id);
+  // 2) üst sınırın biraz üstünde → revize (artış, sınırı aşmaz) ya da çekilme; tur sınırı
+  let revised = 0, withdrawn = 0;
+  for (let i = 0; i < 30; i++) { const q = U().players.map(id => g0.players[id]).find(x => !x.loan); m = mk(q, 1e6, 1.4e6);
+    let rr; for (let k = 0; k < 4; k++) { rr = CM.counterOffer(m.id, 1.5e6); if (rr.status !== 'revised') break; revised++; assert(m.fee > 1e6 && m.fee <= 1.4e6, 'revize teklif sınır içinde'); }
+    if (rr.status === 'withdrawn') withdrawn++; else if (rr.status === 'error') { assert(/hakkınız kalmadı/.test(rr.msg)); assert.strictEqual(m.rounds, CM.COUNTER_MAX); }
+    g0.inbox = g0.inbox.filter(x => x.id !== m.id); }
+  assert(revised > 10 && withdrawn > 0 && withdrawn < 30, 'revize ' + revised + ' çekilme ' + withdrawn);
+  // 3) aşırı talep → çekilme
+  const q = U().players.map(id => g0.players[id]).find(x => !x.loan); m = mk(q, 1e6, 1.2e6);
+  assert.strictEqual(CM.counterOffer(m.id, 3e6).status, 'withdrawn'); assert(!g0.inbox.some(x => x.id === m.id));
+  console.log('   30 pazarlıkta ' + revised + ' revize, ' + withdrawn + ' çekilme');
+});
+t('hazırlık dönemi: 2 hafta lig maçı yok, transfer açık; lig 3. haftada başlar', () => {
+  const g4 = CM.G; assert.strictEqual(CM.PRESEASON, 2);
+  for (const L of g4.leagues) { assert(!L.fixtures[0].length && !L.fixtures[1].length, L.id + ' hazırlık haftası boş olmalı'); assert(L.fixtures[2].length, L.id + ' lig 3. haftada başlamalı'); }
+  const w0 = g4.week; for (const w of [0, 1, 4]) { g4.week = w; assert(CM.windowOpen(), w + '. hafta transfer açık'); } g4.week = 5; assert(!CM.windowOpen()); g4.week = w0;
+});
+t('kapalı dönemde teklif: kabul edilen satış dönem açılınca gerçekleşir', () => {
+  const g4 = CM.G; const u = U(); const w0 = g4.week; g4.week = 10; assert(!CM.windowOpen());
+  const buyer = Object.values(g4.teams).find(x => x.tier === 1 && x.id !== u.id); buyer.transferBudget += 5e7;
+  const p = u.players.map(id => g4.players[id]).find(q => !q.loan && !q.pendingSale);
+  const m = { id: g4.nextMsg++, type: 'offer', pid: p.id, from: buyer.id, fee: 3e6, max: 3.3e6, rounds: 0, week: g4.week, text: 't' }; g4.inbox.unshift(m);
+  const r = CM.sellToOffer(m.id, true); assert.strictEqual(r.status, 'agreed', r.msg); assert.strictEqual(p.team, u.id); assert.strictEqual(p.pendingSale, buyer.id);
+  assert.strictEqual(CM.releasePlayer(p.id).status, 'error', 'anlaşmalı oyuncu serbest bırakılamaz');
+  const cash = u.transferBudget; g4.week = 19; CM.weeklyTransfers();
+  assert.strictEqual(p.team, buyer.id, 'ara dönem açılınca transfer'); assert(!p.pendingSale); assert(u.transferBudget >= cash + 3e6 * 0.99, 'bedel alındı');
+  // kapalı dönemde de teklif üretilir
+  g4.week = 10; g4.inbox = []; const q = u.players.map(id => g4.players[id]).find(x => !x.loan); q.listed = true; let got = false;
+  for (let i = 0; i < 30 && !got; i++) { CM.weeklyTransfers(); got = g4.inbox.some(x => x.type === 'offer' && x.pid === q.id); }
+  assert(got, 'kapalı dönemde teklif gelmeli'); q.listed = false; g4.inbox = []; g4.week = w0;
+});
+t('sözleşme yenileme: süre içinde bulunulan sezondan sonra başlar (1 yıl kalan + N yıl = N+1 sezon)', () => {
+  const u = U(); const p = u.players.map(id => CM.G.players[id]).find(q => !q.loan && !q.pre && q.team === u.id);
+  p.contract = 1; p.morale = 90; const d = CM.contractDemand(p, u); const r = CM.offerContract(p.id, Math.round(d.wage * 1.3), d.years);
+  assert.strictEqual(r.status, 'signed', r.msg); assert.strictEqual(p.contract, d.years + 1);
+});
+t('performans gelişimi: sezon boyu iyi oynayan, ortalama oynayan ikizinden daha çok gelişir', () => {
+  const g4 = CM.G; const u = U(); const base = u.players.map(id => g4.players[id]).find(q => q.pos === 'ST' || q.pos === 'AMC' || q.pos === 'AML') || g4.players[u.players[5]];
+  const L = g4.leagues.find(l => l.teams.includes(u.id)); const w0 = g4.week; const st0 = JSON.stringify(base.st);
+  let gGood = 0, gAvg = 0;
+  for (let i = 0; i < 40; i++) for (const good of [true, false]) {
+    const p = JSON.parse(JSON.stringify(base)); p.age = 22; p.pot = Math.max(p.pot, CM.ability(p) + 12); p.trN = 0;
+    const set = n => { p.st.apps = n; p.st.rN = n; p.st.rSum = n * (good ? 7.6 : 6.8); p.st.goals = Math.round(n * (good ? 0.55 : 0.25)); p.st.assists = Math.round(n * (good ? 0.25 : 0.08)); };
+    L.table[u.id].p = 17; set(16); g4.week = 21; CM.develop(p, 0.5);
+    L.table[u.id].p = 34; set(32); g4.week = CM.SEASON_WEEKS; const a0 = CM.ability(p); CM.develop(p, 0.5);
+    if (good) { gGood += CM.ability(p) - a0; assert(p.perfLast && p.perfLast.steady, 'istikrar bonusu'); } else gAvg += CM.ability(p) - a0;
+  }
+  g4.week = w0; base.st = JSON.parse(st0);
+  console.log('   sezon sonu gelişim (ort.): iyi ' + (gGood / 40).toFixed(2) + ' / ortalama ' + (gAvg / 40).toFixed(2));
+  assert(gGood / 40 > gAvg / 40 + 1, 'iyi performans gelişimi belirgin artırmalı');
+  assert(CM.perfLabel(1.5) === 'Olağanüstü' && CM.perfIndex({ st: { apps: 2, rN: 2 } }) === null);
+});
 t('kiralığa çıkarma: listeye konan oyuncuya kiralık teklif gelir, kabul edilince gider', () => {
   const p = U().players.map(id => CM.G.players[id]).filter(q => !q.loan && q.pos !== 'GK').sort((a, b) => CM.ability(a) - CM.ability(b))[0];
   assert(CM.loanListToggle(p.id) && p.loanListed);
