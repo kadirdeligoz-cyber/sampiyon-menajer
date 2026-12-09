@@ -4,7 +4,7 @@ const r = f => fs.readFileSync(f, 'utf8');
 let body = r('src/index.html')
   .replace('/*CSS*/', () => r('src/style.css'))
   .replace('/*LZ*/', () => r('node_modules/lz-string/libs/lz-string.min.js'))
-  .replace('/*CORE*/', () => ['ENG', 'ESP', 'ITA', 'GER', 'TUR'].map(f => r('src/data/' + f + '.js')).join('\n') + '\n' + r('src/core.js'))
+  .replace('/*CORE*/', () => ['ENG', 'ESP', 'ITA', 'GER', 'TUR', 'STAFF'].map(f => r('src/data/' + f + '.js')).join('\n') + '\n' + r('src/core.js'))
   .replace('/*UI*/', () => r('src/ui.js'));
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/artifact.html', body);

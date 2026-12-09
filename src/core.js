@@ -108,10 +108,25 @@ const REF = (() => { const r = [0, 0, 0]; FORMATIONS['4-4-2'].slots.forEach(s =>
 // Gerçek veri: src/data/*.js dosyaları globalThis.REAL_DATA dizisine lig ekler (düzenlenebilir).
 const REAL_DATA = (() => {
   if (typeof module !== 'undefined' && module.exports && typeof require === 'function' && !globalThis.REAL_DATA) {
-    for (const f of ['ENG', 'ESP', 'ITA', 'GER', 'TUR']) require('./data/' + f + '.js');
+    for (const f of ['ENG', 'ESP', 'ITA', 'GER', 'TUR', 'STAFF']) require('./data/' + f + '.js');
   }
   return globalThis.REAL_DATA || [];
 })();
+// Teknik kadrolar (src/data/STAFF.js): c teknik direktör, a yardımcı, g kaleci ant., f kondisyoner, n analist
+const REAL_STAFF = globalThis.REAL_STAFF || {};
+const STAFF_ROLES = [['a', 'Yardımcı antrenör'], ['g', 'Kaleci antrenörü'], ['f', 'Kondisyoner'], ['n', 'Analist']];
+function staffOf(t) {
+  if (!t.staff) { const r = REAL_STAFF[t.name]; t.staff = r ? JSON.parse(JSON.stringify(r)) : { c: null }; }
+  return t.staff;
+}
+function coachName(t) { const s = staffOf(t); return t.id === G.userTeam ? G.manager : s.c; }
+// Kullanıcı kulübü devralınca eski teknik direktör ayrılır; kulüp değiştirirse eski kulübüne yeni kulübün eski hocası geçer
+function takeOverCoach(newId, oldId) {
+  const nt = G.teams[newId]; const ns = staffOf(nt); const prev = ns.c;
+  if (oldId && G.teams[oldId]) { const os = staffOf(G.teams[oldId]); os.c = prev || null; if (prev) pushNews(prev + ', ' + G.teams[oldId].name + ' teknik direktörlüğüne getirildi.'); }
+  if (prev) pushNews(prev + ' ' + nt.name + ' teknik direktörlüğünden ayrıldı; görevi ' + G.manager + ' devraldı.');
+  ns.c = null; ns.prev = prev || ns.prev || null;
+}
 const LEAGUES = REAL_DATA.map(d => ({ id: d.id, name: d.name, country: d.country, nat: d.nat, strength: d.strength, money: d.money || 1, repBase: d.repBase }));
 const START_SEASON = 2026;
 const PRESEASON = 2;     // 0-1. haftalar: hazırlık dönemi (lig maçı yok; 0. hafta Süper Kupa)
@@ -332,7 +347,7 @@ function newGame(managerName, seed) {
   return g;
 }
 function setUserTeam(tid) {
-  G.userTeam = tid; G.phase = 'season';
+  takeOverCoach(tid, null); G.userTeam = tid; G.phase = 'season';
   G.board = { miss: 0, conf: 60 }; setBoardTarget(); setupSponsor(G.teams[tid]);
   pushNews('Yönetim kurulu ' + G.manager + ' ile anlaştı. Hedef: ' + G.board.target + ' (en kötü ' + G.board.pos + '. sıra).');
 }
@@ -1051,25 +1066,46 @@ function bidForPlayer(pid, fee, opts) {
   const desc = fmtMoney(d.fee) + (d.swap ? ' + takas: ' + pname(G.players[d.swap]) : '') + (d.plan !== 'full' ? ' (' + PAY_PLANS[d.plan].name + ')' : '') + (d.sellOn ? ' + satıştan %' + Math.round(d.sellOn * 100) : '') + (d.addon ? ' + ' + fmtMoney(d.addon) + ' bonus' : '');
   if (seller.players.length <= 18) { n.attempts++; negLog(n, 'Teklif: ' + desc + ' → kadro dar, satış yok', 'bad'); return { status: 'rejected', msg: seller.name + ': "Kadromuz çok dar, oyuncu satamayız."' }; }
   const ask = askingPrice(p); const worth = dealWorth(p, d);
-  const accept = () => { n.agreedFee = d.fee; n.deal = d; negLog(n, 'Teklif: ' + desc + ' → kabul', 'good'); return { status: 'accepted', fee: d.fee, deal: d, msg: seller.name + ' teklifinizi (' + desc + ') kabul etti. Şimdi oyuncuyla sözleşme görüşmesi yapın.' }; };
+  // Satıcının gizli tabanı (istenen bedelin oranı): satışa açık / mutsuz oyuncuda düşük, kilit oyuncuda yüksek
+  if (n.floorF == null) n.floorF = p.wantsOut || p.listed ? rf(0.84, 0.9) : isKeyPlayer(p) ? rf(0.95, 0.99) : rf(0.9, 0.95);
+  const target = n.counterAsk != null ? n.counterAsk : ask; // satıcının güncel talebi (değer cinsinden)
+  const accept = () => { n.agreedFee = d.fee; n.deal = d; n.counterFee = null; negLog(n, 'Teklif: ' + desc + ' → kabul', 'good'); return { status: 'accepted', fee: d.fee, deal: d, msg: seller.name + ' teklifinizi (' + desc + ') kabul etti. Şimdi oyuncuyla sözleşme görüşmesi yapın.' }; };
   if (n.attempts >= BID_TRIES) { // son teklif hakkı: biraz daha esnek, ama sonuç kesin
     n.closed = true;
-    if (worth >= ask * 0.93) return accept();
+    if (worth >= Math.min(target, ask * Math.max(n.floorF - 0.02, 0.88))) return accept();
     negLog(n, 'Son teklif: ' + desc + ' → ret, görüşme kapandı', 'bad');
     return { status: 'rejected', msg: seller.name + ' son teklifinizi de reddetti; görüşmeler bu dönem için kapandı.' };
   }
   n.attempts++;
-  if (worth >= ask) return accept();
+  if (worth >= target) return accept();
+  // pazarlık sürüyorsa (satıcı daha önce karşı teklif verdi) ve teklif tabanı geçiyorsa satıcı razı olur
+  if (n.counterAsk != null && worth >= ask * n.floorF) return accept();
   const left = n.attempts >= BID_TRIES ? ' Deneme hakkınız bitti; son teklifinizi revize edebilirsiniz.' : ' (Kalan deneme: ' + (BID_TRIES - n.attempts) + ')';
   if (worth >= ask * 0.75) {
-    // istenen toplam bedel, mevcut yapıyı koruyarak
-    const per = worth / Math.max(1, d.fee); const need = ceilMoney(d.fee + (ask - worth) / Math.max(0.5, per));
+    // satıcının karşı teklifi: ilk turda istenen bedel; pazarlıkta talep, teklifinize doğru (tabanın altına inmeden) iner
+    const haggle = n.counterAsk != null;
+    const newAsk = haggle ? Math.max(ask * n.floorF, target - (target - worth) * rf(0.25, 0.45)) : ask;
+    const per = worth / Math.max(1, d.fee); const need = ceilMoney(d.fee + (newAsk - worth) / Math.max(0.5, per));
+    const moved = haggle && newAsk < target - 1;
+    n.counterAsk = newAsk; n.counterFee = need; n.counterOpts = { plan: d.plan, sellOn: d.sellOn, addon: d.addon, swap: d.swap, addonPct: d.fee ? d.addon / d.fee : 0 };
     negLog(n, 'Teklif: ' + desc + ' → karşı teklif ' + fmtMoney(need), 'warn');
-    return { status: 'counter', fee: need, msg: seller.name + ' teklifi reddetti; aynı ödeme koşullarıyla ' + fmtMoney(need) + ' istiyor.' + left };
+    return { status: 'counter', fee: need, msg: seller.name + (moved ? ' talebini düşürdü; aynı ödeme koşullarıyla artık ' : ' teklifi reddetti; aynı ödeme koşullarıyla ') + fmtMoney(need) + ' istiyor.' + (haggle && !moved ? ' Daha aşağı inmeyeceklerini söylüyorlar.' : '') + left };
   }
   negLog(n, 'Teklif: ' + desc + ' → ciddi bulunmadı', 'bad');
   return { status: 'rejected', msg: seller.name + ': "Teklif ciddi değil."' + left };
 }
+// Satıcının son karşı teklifini aynen kabul etmek (deneme hakkı harcamaz)
+function acceptSellerCounter(pid) {
+  const p = G.players[pid]; const u = G.teams[G.userTeam]; const seller = p && G.teams[p.team];
+  const n = G.negotiations[negKey(pid)];
+  if (!p || !seller || !n || !n.counterFee || n.closed || n.agreedFee) return { status: 'error', msg: 'Geçerli bir karşı teklif yok.' };
+  if (!windowOpen()) return { status: 'error', msg: 'Transfer dönemi kapalı.' };
+  const o = n.counterOpts || {}; const d = normDeal(n.counterFee, { plan: o.plan, sellOn: o.sellOn, addon: Math.round(n.counterFee * (o.addonPct || 0)), swap: o.swap });
+  if (dealUpfront(d) > u.transferBudget) return { status: 'error', msg: 'Peşinat için transfer bütçeniz yetersiz (' + fmtMoney(u.transferBudget) + ').' };
+  n.agreedFee = d.fee; n.deal = d; n.counterFee = null; negLog(n, 'Karşı teklif kabul edildi: ' + fmtMoney(d.fee), 'good');
+  return { status: 'accepted', fee: d.fee, deal: d, msg: seller.name + "'ın " + fmtMoney(d.fee) + ' talebini kabul ettiniz. Şimdi oyuncuyla sözleşme görüşmesi yapın.' };
+}
+function sellerCounter(pid) { const n = G.negotiations[negKey(pid)]; return n && n.counterFee && !n.closed && !n.agreedFee ? { fee: n.counterFee, opts: n.counterOpts } : null; }
 // Serbest kalma bedelini ödemek: kulüp onayı gerekmez, oyuncuyla doğrudan görüşülür
 function payClause(pid) {
   const p = G.players[pid]; const u = G.teams[G.userTeam];
@@ -1804,7 +1840,7 @@ function startNewSeason(newTeamId) {
     t.wageBudget = Math.round(t.wageBudget * (0.95 + t.rep / 600) / 100) * 100;
   }
   // 5) İş değişikliği (küme düşme / kovulma)
-  if (newTeamId) { G.userTeam = newTeamId; G.board = { miss: 0 }; pushNews(G.manager + ' yeni kulübü ' + G.teams[newTeamId].name + ' ile anlaştı.'); }
+  if (newTeamId) { takeOverCoach(newTeamId, G.userTeam); G.userTeam = newTeamId; G.board = { miss: 0 }; pushNews(G.manager + ' yeni kulübü ' + G.teams[newTeamId].name + ' ile anlaştı.'); }
   // 6) Yeni fikstür
   G.season++; G.week = 0; G.negotiations = {}; G.inbox = []; G.lastUserMatch = null;
   settlePayables();
@@ -2502,7 +2538,7 @@ Object.assign(CM, {
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
   Match, develop, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
-  offerContract, sellToOffer, processPendingSales, perfIndex, perfLabel, counterOffer, counterLeft, COUNTER_MAX, roundMoney, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, scoutReport, applyScoutPlan, MATCH_PLAN, matchPlanOf, setMatchPlan, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
+  offerContract, sellToOffer, staffOf, coachName, takeOverCoach, negKey, STAFF_ROLES, acceptSellerCounter, sellerCounter, processPendingSales, perfIndex, perfLabel, counterOffer, counterLeft, COUNTER_MAX, roundMoney, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, scoutReport, applyScoutPlan, MATCH_PLAN, matchPlanOf, setMatchPlan, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
   willingToJoin, preEligible, settlePreContracts, aiPreContracts, swapWorth, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
   CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,

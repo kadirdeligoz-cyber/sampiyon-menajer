@@ -332,6 +332,106 @@ table.t td.pts { font-weight: 700; color: var(--fg); }
   ],
 });
 
+// Teknik kadrolar — kaynak: Wikipedia kulüp sayfaları (bilgi kutusu "manager" alanı ve "Technical staff" tabloları), Aralık 2026.
+// c: teknik direktör, a: yardımcı, g: kaleci antrenörü, f: kondisyon/atletik, n: analist. Yardımcı kadro yalnız tablosu olan kulüplerde var.
+// Doğrulama: teknik direktör değişiklikleri sık olur; gerekirse elle güncelleyin.
+globalThis.REAL_STAFF = {"AC Monza":{"c":"Ivan Jurić"},
+"Manchester City":{"c":"Enzo Maresca"},
+"Nottingham Forest":{"c":"Oliver Glasner"},
+"Ipswich Town":{"c":"Gary O'Neil"},
+"Bayer 04 Leverkusen":{"c":"Carles Martínez Novell"},
+"Sevilla FC":{"c":"Luis García Plaza"},
+"Atalanta":{"c":"Maurizio Sarri"},
+"RC Deportivo":{"c":"Antonio Hidalgo"},
+"US Lecce":{"c":"Eusebio Di Francesco"},
+"FC Augsburg":{"c":"Manuel Baum"},
+"Coventry City":{"c":"Frank Lampard","g":["Liam Kelly"],"f":["Jonny Clancy"]},
+"TSG Hoffenheim":{"c":"Christian Ilzer"},
+"Rayo Vallecano":{"c":"Beñat San José"},
+"Genoa CFC":{"c":"Daniele De Rossi"},
+"Athletic Club":{"c":"Edin Terzić"},
+"FC Barcelona":{"c":"Hansi Flick"},
+"SV Elversberg":{"c":"Vincent Wagner"},
+"Como 1907":{"c":"Cesc Fàbregas"},
+"AC Milan":{"c":"Ruben Amorim"},
+"Hull City":{"c":"Sergej Jakirović"},
+"Fulham":{"c":"Álvaro Arbeloa","a":["Julián Carmon"],"g":["Borja Fernandez Freiria","Geoff Warne"],"f":["Alex Salvador"],"n":["Francis Sanchez"]},
+"SV Werder Bremen":{"c":"Daniel Thioune"},
+"FC Schalke 04":{"c":"Miron Muslić"},
+"Arsenal":{"c":"Mikel Arteta"},
+"Liverpool":{"c":"Andoni Iraola"},
+"RB Leipzig":{"c":"Martín Demichelis"},
+"Inter":{"c":"Cristian Chivu"},
+"Aston Villa":{"c":"Unai Emery","a":["Sean Verity"],"g":["Francisco Javier Garcia"],"f":["Moises de Hoyo","Jeremy Oliver"],"n":["Victor Manuel Manas"]},
+"Deportivo Alavés":{"c":"Quique Sánchez Flores"},
+"SS Lazio":{"c":"Gennaro Gattuso"},
+"Real Sociedad":{"c":"Pellegrino Matarazzo"},
+"Brentford":{"c":"Keith Andrews"},
+"Real Betis":{"c":"Manuel Pellegrini"},
+"Chelsea":{"c":"Xabi Alonso"},
+"Bologna FC":{"c":"Raffaele Palladino"},
+"Levante UD":{"c":"Luís Castro"},
+"Tottenham Hotspur":{"c":"Roberto De Zerbi","a":["Bruno Saltor","Andrew Crofts"],"g":["Fabian Otte","Dean Brill"],"f":["Marcattilio Marcattilii","Agostino Tibaudi"],"n":["Ross Johnston","Joe Bucknall"]},
+"Everton":{"c":"David Moyes"},
+"Real Madrid":{"c":"José Mourinho"},
+"Elche CF":{"c":"Martín Anselmi"},
+"Villarreal CF":{"c":"Iñigo Pérez"},
+"Getafe CF":{"c":"José Bordalás"},
+"1. FC Union Berlin":{"c":"Jess Thorup"},
+"Borussia Dortmund":{"c":"Niko Kovač"},
+"1. FSV Mainz 05":{"c":"Urs Fischer"},
+"VfB Stuttgart":{"c":"Sebastian Hoeneß"},
+"Frosinone Calcio":{"c":"Massimiliano Alvini"},
+"1. FC Köln":{"c":"René Wagner"},
+"Udinese":{"c":"Paolo Zanetti"},
+"Valencia CF":{"c":"Javier Aguirre"},
+"Manchester United":{"c":"Mauricio Pochettino"},
+"Racing de Santander":{"c":"José Alberto"},
+"AS Roma":{"c":"Gian Piero Gasperini"},
+"CA Osasuna":{"c":"Jagoba Arrasate"},
+"Cagliari Calcio":{"c":"Fabio Pisacane"},
+"FC Bayern München":{"c":"Vincent Kompany"},
+"Venezia FC":{"c":"Davide Nicola"},
+"Leeds United":{"c":"Daniel Farke","a":["Eddie Riemer","Sam Callaghan"]},
+"Hamburger SV":{"c":"Merlin Polzin"},
+"SSC Napoli":{"c":"Massimiliano Allegri"},
+"SC Freiburg":{"c":"Julian Schuster"},
+"Atlético de Madrid":{"c":"Diego Simeone"},
+"RC Celta":{"c":"Claudio Giráldez"},
+"AFC Bournemouth":{"c":"Marco Rose"},
+"Crystal Palace":{"c":"Thomas Frank"},
+"Newcastle United":{"c":"Matthias Jaissle"},
+"Juventus":{"c":"Luciano Spalletti"},
+"Parma Calcio":{"c":"Alberto Gilardino"},
+"Torino FC":{"c":"Ignazio Abate"},
+"Borussia Mönchengladbach":{"c":"Alexander Blessin"},
+"SC Paderborn 07":{"c":"Ralf Kettemann"},
+"Sunderland":{"c":"Régis Le Bris","g":["Neil Cutler"]},
+"Brighton & Hove Albion":{"c":"Fabian Hürzeler"},
+"ACF Fiorentina":{"c":"Paolo Vanoli"},
+"Málaga CF":{"c":"Juan Francisco Funes"},
+"RCD Espanyol":{"c":"Eder Sarabia"},
+"US Sassuolo":{"c":"Roberto D'Aversa"},
+"Eintracht Frankfurt":{"c":"Adi Hütter"},
+"Çorum FK":{"c":"Burak Yılmaz"},
+"Gaziantep FK":{"c":"Volkan Demirel"},
+"Eyüpspor":{"c":"Mustafa Dalcı"},
+"Kasımpaşa":{"c":"Alfred Schreuder"},
+"Göztepe":{"c":"Stanimir Stoilov"},
+"Erzurumspor FK":{"c":"Serkan Özbalta"},
+"Galatasaray":{"c":"Okan Buruk"},
+"Fenerbahçe":{"c":"Emre Belözoğlu"},
+"Alanyaspor":{"c":"Uğur Uçar"},
+"Çaykur Rizespor":{"c":"Recep Uçar"},
+"Trabzonspor":{"c":"Thomas Reis"},
+"Kocaelispor":{"c":"Selçuk İnan"},
+"Amed SK":{"c":"Besnik Hasi"},
+"Beşiktaş":{"c":"Vincenzo Italiano"},
+"Konyaspor":{"c":"İlhan Palut","g":["Ferhat Odabaşı"],"n":["Oğuzhan Arslan","Fatih Ustalı"]},
+"Samsunspor":{"c":"Nenad Bjelica"},
+"Başakşehir":{"c":"Nuri Şahin"},
+"Gençlerbirliği":{"c":"Bernd Storck"}};
+
 /* Şampiyon Menajer 26-27 — oyun çekirdeği (DOM bağımsız) */
 (function (root) {
 'use strict';
@@ -442,10 +542,25 @@ const REF = (() => { const r = [0, 0, 0]; FORMATIONS['4-4-2'].slots.forEach(s =>
 // Gerçek veri: src/data/*.js dosyaları globalThis.REAL_DATA dizisine lig ekler (düzenlenebilir).
 const REAL_DATA = (() => {
   if (typeof module !== 'undefined' && module.exports && typeof require === 'function' && !globalThis.REAL_DATA) {
-    for (const f of ['ENG', 'ESP', 'ITA', 'GER', 'TUR']) require('./data/' + f + '.js');
+    for (const f of ['ENG', 'ESP', 'ITA', 'GER', 'TUR', 'STAFF']) require('./data/' + f + '.js');
   }
   return globalThis.REAL_DATA || [];
 })();
+// Teknik kadrolar (src/data/STAFF.js): c teknik direktör, a yardımcı, g kaleci ant., f kondisyoner, n analist
+const REAL_STAFF = globalThis.REAL_STAFF || {};
+const STAFF_ROLES = [['a', 'Yardımcı antrenör'], ['g', 'Kaleci antrenörü'], ['f', 'Kondisyoner'], ['n', 'Analist']];
+function staffOf(t) {
+  if (!t.staff) { const r = REAL_STAFF[t.name]; t.staff = r ? JSON.parse(JSON.stringify(r)) : { c: null }; }
+  return t.staff;
+}
+function coachName(t) { const s = staffOf(t); return t.id === G.userTeam ? G.manager : s.c; }
+// Kullanıcı kulübü devralınca eski teknik direktör ayrılır; kulüp değiştirirse eski kulübüne yeni kulübün eski hocası geçer
+function takeOverCoach(newId, oldId) {
+  const nt = G.teams[newId]; const ns = staffOf(nt); const prev = ns.c;
+  if (oldId && G.teams[oldId]) { const os = staffOf(G.teams[oldId]); os.c = prev || null; if (prev) pushNews(prev + ', ' + G.teams[oldId].name + ' teknik direktörlüğüne getirildi.'); }
+  if (prev) pushNews(prev + ' ' + nt.name + ' teknik direktörlüğünden ayrıldı; görevi ' + G.manager + ' devraldı.');
+  ns.c = null; ns.prev = prev || ns.prev || null;
+}
 const LEAGUES = REAL_DATA.map(d => ({ id: d.id, name: d.name, country: d.country, nat: d.nat, strength: d.strength, money: d.money || 1, repBase: d.repBase }));
 const START_SEASON = 2026;
 const PRESEASON = 2;     // 0-1. haftalar: hazırlık dönemi (lig maçı yok; 0. hafta Süper Kupa)
@@ -666,7 +781,7 @@ function newGame(managerName, seed) {
   return g;
 }
 function setUserTeam(tid) {
-  G.userTeam = tid; G.phase = 'season';
+  takeOverCoach(tid, null); G.userTeam = tid; G.phase = 'season';
   G.board = { miss: 0, conf: 60 }; setBoardTarget(); setupSponsor(G.teams[tid]);
   pushNews('Yönetim kurulu ' + G.manager + ' ile anlaştı. Hedef: ' + G.board.target + ' (en kötü ' + G.board.pos + '. sıra).');
 }
@@ -1385,25 +1500,46 @@ function bidForPlayer(pid, fee, opts) {
   const desc = fmtMoney(d.fee) + (d.swap ? ' + takas: ' + pname(G.players[d.swap]) : '') + (d.plan !== 'full' ? ' (' + PAY_PLANS[d.plan].name + ')' : '') + (d.sellOn ? ' + satıştan %' + Math.round(d.sellOn * 100) : '') + (d.addon ? ' + ' + fmtMoney(d.addon) + ' bonus' : '');
   if (seller.players.length <= 18) { n.attempts++; negLog(n, 'Teklif: ' + desc + ' → kadro dar, satış yok', 'bad'); return { status: 'rejected', msg: seller.name + ': "Kadromuz çok dar, oyuncu satamayız."' }; }
   const ask = askingPrice(p); const worth = dealWorth(p, d);
-  const accept = () => { n.agreedFee = d.fee; n.deal = d; negLog(n, 'Teklif: ' + desc + ' → kabul', 'good'); return { status: 'accepted', fee: d.fee, deal: d, msg: seller.name + ' teklifinizi (' + desc + ') kabul etti. Şimdi oyuncuyla sözleşme görüşmesi yapın.' }; };
+  // Satıcının gizli tabanı (istenen bedelin oranı): satışa açık / mutsuz oyuncuda düşük, kilit oyuncuda yüksek
+  if (n.floorF == null) n.floorF = p.wantsOut || p.listed ? rf(0.84, 0.9) : isKeyPlayer(p) ? rf(0.95, 0.99) : rf(0.9, 0.95);
+  const target = n.counterAsk != null ? n.counterAsk : ask; // satıcının güncel talebi (değer cinsinden)
+  const accept = () => { n.agreedFee = d.fee; n.deal = d; n.counterFee = null; negLog(n, 'Teklif: ' + desc + ' → kabul', 'good'); return { status: 'accepted', fee: d.fee, deal: d, msg: seller.name + ' teklifinizi (' + desc + ') kabul etti. Şimdi oyuncuyla sözleşme görüşmesi yapın.' }; };
   if (n.attempts >= BID_TRIES) { // son teklif hakkı: biraz daha esnek, ama sonuç kesin
     n.closed = true;
-    if (worth >= ask * 0.93) return accept();
+    if (worth >= Math.min(target, ask * Math.max(n.floorF - 0.02, 0.88))) return accept();
     negLog(n, 'Son teklif: ' + desc + ' → ret, görüşme kapandı', 'bad');
     return { status: 'rejected', msg: seller.name + ' son teklifinizi de reddetti; görüşmeler bu dönem için kapandı.' };
   }
   n.attempts++;
-  if (worth >= ask) return accept();
+  if (worth >= target) return accept();
+  // pazarlık sürüyorsa (satıcı daha önce karşı teklif verdi) ve teklif tabanı geçiyorsa satıcı razı olur
+  if (n.counterAsk != null && worth >= ask * n.floorF) return accept();
   const left = n.attempts >= BID_TRIES ? ' Deneme hakkınız bitti; son teklifinizi revize edebilirsiniz.' : ' (Kalan deneme: ' + (BID_TRIES - n.attempts) + ')';
   if (worth >= ask * 0.75) {
-    // istenen toplam bedel, mevcut yapıyı koruyarak
-    const per = worth / Math.max(1, d.fee); const need = ceilMoney(d.fee + (ask - worth) / Math.max(0.5, per));
+    // satıcının karşı teklifi: ilk turda istenen bedel; pazarlıkta talep, teklifinize doğru (tabanın altına inmeden) iner
+    const haggle = n.counterAsk != null;
+    const newAsk = haggle ? Math.max(ask * n.floorF, target - (target - worth) * rf(0.25, 0.45)) : ask;
+    const per = worth / Math.max(1, d.fee); const need = ceilMoney(d.fee + (newAsk - worth) / Math.max(0.5, per));
+    const moved = haggle && newAsk < target - 1;
+    n.counterAsk = newAsk; n.counterFee = need; n.counterOpts = { plan: d.plan, sellOn: d.sellOn, addon: d.addon, swap: d.swap, addonPct: d.fee ? d.addon / d.fee : 0 };
     negLog(n, 'Teklif: ' + desc + ' → karşı teklif ' + fmtMoney(need), 'warn');
-    return { status: 'counter', fee: need, msg: seller.name + ' teklifi reddetti; aynı ödeme koşullarıyla ' + fmtMoney(need) + ' istiyor.' + left };
+    return { status: 'counter', fee: need, msg: seller.name + (moved ? ' talebini düşürdü; aynı ödeme koşullarıyla artık ' : ' teklifi reddetti; aynı ödeme koşullarıyla ') + fmtMoney(need) + ' istiyor.' + (haggle && !moved ? ' Daha aşağı inmeyeceklerini söylüyorlar.' : '') + left };
   }
   negLog(n, 'Teklif: ' + desc + ' → ciddi bulunmadı', 'bad');
   return { status: 'rejected', msg: seller.name + ': "Teklif ciddi değil."' + left };
 }
+// Satıcının son karşı teklifini aynen kabul etmek (deneme hakkı harcamaz)
+function acceptSellerCounter(pid) {
+  const p = G.players[pid]; const u = G.teams[G.userTeam]; const seller = p && G.teams[p.team];
+  const n = G.negotiations[negKey(pid)];
+  if (!p || !seller || !n || !n.counterFee || n.closed || n.agreedFee) return { status: 'error', msg: 'Geçerli bir karşı teklif yok.' };
+  if (!windowOpen()) return { status: 'error', msg: 'Transfer dönemi kapalı.' };
+  const o = n.counterOpts || {}; const d = normDeal(n.counterFee, { plan: o.plan, sellOn: o.sellOn, addon: Math.round(n.counterFee * (o.addonPct || 0)), swap: o.swap });
+  if (dealUpfront(d) > u.transferBudget) return { status: 'error', msg: 'Peşinat için transfer bütçeniz yetersiz (' + fmtMoney(u.transferBudget) + ').' };
+  n.agreedFee = d.fee; n.deal = d; n.counterFee = null; negLog(n, 'Karşı teklif kabul edildi: ' + fmtMoney(d.fee), 'good');
+  return { status: 'accepted', fee: d.fee, deal: d, msg: seller.name + "'ın " + fmtMoney(d.fee) + ' talebini kabul ettiniz. Şimdi oyuncuyla sözleşme görüşmesi yapın.' };
+}
+function sellerCounter(pid) { const n = G.negotiations[negKey(pid)]; return n && n.counterFee && !n.closed && !n.agreedFee ? { fee: n.counterFee, opts: n.counterOpts } : null; }
 // Serbest kalma bedelini ödemek: kulüp onayı gerekmez, oyuncuyla doğrudan görüşülür
 function payClause(pid) {
   const p = G.players[pid]; const u = G.teams[G.userTeam];
@@ -2138,7 +2274,7 @@ function startNewSeason(newTeamId) {
     t.wageBudget = Math.round(t.wageBudget * (0.95 + t.rep / 600) / 100) * 100;
   }
   // 5) İş değişikliği (küme düşme / kovulma)
-  if (newTeamId) { G.userTeam = newTeamId; G.board = { miss: 0 }; pushNews(G.manager + ' yeni kulübü ' + G.teams[newTeamId].name + ' ile anlaştı.'); }
+  if (newTeamId) { takeOverCoach(newTeamId, G.userTeam); G.userTeam = newTeamId; G.board = { miss: 0 }; pushNews(G.manager + ' yeni kulübü ' + G.teams[newTeamId].name + ' ile anlaştı.'); }
   // 6) Yeni fikstür
   G.season++; G.week = 0; G.negotiations = {}; G.inbox = []; G.lastUserMatch = null;
   settlePayables();
@@ -2836,7 +2972,7 @@ Object.assign(CM, {
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
   Match, develop, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
-  offerContract, sellToOffer, processPendingSales, perfIndex, perfLabel, counterOffer, counterLeft, COUNTER_MAX, roundMoney, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, scoutReport, applyScoutPlan, MATCH_PLAN, matchPlanOf, setMatchPlan, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
+  offerContract, sellToOffer, staffOf, coachName, takeOverCoach, negKey, STAFF_ROLES, acceptSellerCounter, sellerCounter, processPendingSales, perfIndex, perfLabel, counterOffer, counterLeft, COUNTER_MAX, roundMoney, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, scoutReport, applyScoutPlan, MATCH_PLAN, matchPlanOf, setMatchPlan, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
   willingToJoin, preEligible, settlePreContracts, aiPreContracts, swapWorth, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
   CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
   serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,
@@ -2986,7 +3122,7 @@ SCREENS.select = () => {
   return { title: 'Kulüp seç', sub: esc(g.manager), back: false, html: `
     <div class="chips">${g.leagues.map(l => `<button class="chip ${l.id === S.lg ? 'on' : ''}" data-act="lg" data-l="${l.id}">${esc(l.country)}</button>`).join('')}</div>
     <h2>${esc(L.name)}</h2>
-    <div class="list">${ts.map(t => `<button class="li" data-act="pickteam" data-t="${t.id}">${crest(t, 34)}<div class="grow"><div class="ell"><b>${esc(t.name)}</b></div><div class="small mut">${stars(t.rep)} · Hedef: ${CM.boardTarget(t)}</div></div><div style="text-align:right"><div class="num small">${M(t.transferBudget)}</div>${ab(CM.teamAvgAbility(t, 11))}</div></button>`).join('')}</div>` };
+    <div class="list">${ts.map(t => `<button class="li" data-act="pickteam" data-t="${t.id}">${crest(t, 34)}<div class="grow"><div class="ell"><b>${esc(t.name)}</b></div><div class="small mut">${stars(t.rep)} · Hedef: ${CM.boardTarget(t)}</div>${CM.coachName(t) ? `<div class="tiny mut ell">T.D.: ${esc(CM.coachName(t))}</div>` : ''}</div><div style="text-align:right"><div class="num small">${M(t.transferBudget)}</div>${ab(CM.teamAvgAbility(t, 11))}</div></button>`).join('')}</div>` };
 };
 
 // 4. Kulüp ana ekranı
@@ -3322,6 +3458,11 @@ SCREENS.offer = ({ id }) => {
       <div class="kv" style="margin-top:10px"><div><span>Şimdi ödenecek</span><b class="${up > u.transferBudget ? 'bad' : ''}">${M(up)}</b></div><div><span>Sonraki sezonlar</span><b>${rest ? M(rest) : '-'}</b></div>
         <div><span>Bütçeniz</span><b>${M(u.transferBudget)}</b></div><div><span>Toplam maliyet (en fazla)</span><b>${M(d.fee + d.addon)}</b></div></div>
       <div class="tiny mut" style="margin:6px 0">Kulüpler taksiti peşinden az, gençlerde satıştan payı daha çok değerli bulur.</div>
+      ${(() => { const sc = !n.agreedFee && CM.sellerCounter(p.id); if (!sc) return ''; const lo = n.log && n.log.length ? O.lastBid || Math.round(sc.fee * 0.85) : Math.round(sc.fee * 0.85);
+        const mids = [0.25, 0.5, 0.75].map(x => CM.roundMoney(lo + (sc.fee - lo) * x)).filter((v, i, a) => v > lo && v < sc.fee && a.indexOf(v) === i);
+        return `<div class="msg warn small" style="margin-top:8px"><b>${esc(s.name)} karşı teklifi: ${M(sc.fee)}</b> (aynı ödeme koşullarıyla)<div class="tiny" style="margin-top:4px">Kabul edebilir ya da aradaki bir bedelle pazarlığa devam edebilirsiniz. Kulübün açıklamadığı bir alt sınırı var; ona yaklaştıkça talebini düşürür.</div></div>
+          <button class="btn block" data-act="ofacceptc" style="margin-top:6px">Karşı teklifi kabul et (${M(sc.fee)})</button>
+          ${mids.length ? `<div class="small mut" style="margin-top:8px">Pazarlık için bedel seçin, sonra "Teklifi gönder":</div><div class="chips">${mids.map(v => `<button class="chip ${O.fee === v ? 'on' : ''}" data-act="ofset" data-v="${v}">${M(v)}</button>`).join('')}</div>` : ''}`; })()}
       ${n.agreedFee ? `<div class="msg good small">Kulüp ${M(n.agreedFee)} bedeli kabul etti.</div><button class="btn pri block" data-act="contract" data-p="${p.id}">Oyuncuyla sözleşme görüş</button>` : negBtn(CM.negInfo(p.id, 'bid'), 'ofsend', 'Teklifi gönder')}
       ${p.clause && !n.agreedFee ? `<button class="btn block" style="margin-top:8px" data-act="ofclause">Serbest kalma bedelini öde (${M(p.clause)})</button>` : ''}</div>`;
   } else {
@@ -3439,7 +3580,7 @@ SCREENS.prematch = () => {
   const tpos = id => L.table[id] ? `${CM.sortedTable(L).findIndex(r => r.id === id) + 1}. sıra · ${L.table[id].pts}p` : f.euro ? (() => { const oL = CM.leagueOf(id); return oL ? esc(oL.name) + ' · ' + (CM.sortedTable(oL).findIndex(r => r.id === id) + 1) + '. sıra' : ''; })() : 'Alt lig';
   const euroNote = f.euro ? `<div class="msg small">⭐ Hafta içi Avrupa maçı. Hafta sonu lig maçı var: kondisyonu düşük oyuncuları dinlendirmeyi düşünün.</div>` : '';
   return { title: 'Maç öncesi', sub: `${g.week + 1}. hafta · ${f.cup ? esc(f.cupName) + ' · ' + esc(f.round) + (f.neutral ? ' (tarafsız saha)' : '') : esc(L.name)}`, html: `
-    <div class="card"><div class="score"><div class="tm">${crest(H, 52)}<span>${esc(H.name)}</span><span class="tiny mut">${H.formation} · ${CM.MENTALITY[H.mentality].name}</span></div><div class="sc" style="font-size:28px">VS</div><div class="tm">${crest(A, 52)}<span>${esc(A.name)}</span><span class="tiny mut">${A.formation} · ${CM.MENTALITY[A.mentality].name}</span></div></div>
+    <div class="card"><div class="score"><div class="tm">${crest(H, 52)}<span>${esc(H.name)}</span><span class="tiny mut">${H.formation} · ${CM.MENTALITY[H.mentality].name}</span>${CM.coachName(H) ? `<span class="tiny mut ell">${esc(CM.coachName(H))}</span>` : ''}</div><div class="sc" style="font-size:28px">VS</div><div class="tm">${crest(A, 52)}<span>${esc(A.name)}</span><span class="tiny mut">${A.formation} · ${CM.MENTALITY[A.mentality].name}</span>${CM.coachName(A) ? `<span class="tiny mut ell">${esc(CM.coachName(A))}</span>` : ''}</div></div>
       <div class="row small mut" style="justify-content:space-between"><span>${tpos(H.id)}</span><span>${tpos(A.id)}</span></div></div>
     <div class="card">${cmp('Savunma', sH.def, sA.def)}${cmp('Orta saha', sH.mid, sA.mid)}${cmp('Hücum', sH.att, sA.att)}${cmp('Kaleci', sH.gk, sA.gk)}</div>
     <button class="li card" data-act="go" data-s="scout" style="width:100%"><div class="grow"><b>🔍 Rakip analizi</b><div class="small mut">Güçlü/zayıf yönler, kilit oyuncular ve önerilen maç planı</div></div><span class="mut">›</span></button>
@@ -3514,7 +3655,7 @@ SCREENS.scout = () => {
   const I = CM.INSTR; const cur = CM.insOf(t);
   const planRows = CM.INSTR_KEYS.map(k => `<div class="li small" style="cursor:default"><span class="grow">${I[k].name}</span><span class="mut">${I[k].opts[cur[k] + 1]}</span><span style="margin:0 6px">→</span><b class="${r.plan[k] !== cur[k] ? 'acc' : ''}">${I[k].opts[r.plan[k] + 1]}</b></div>`).join('');
   return { title: 'Rakip analizi', sub: esc(o.name), html: `
-    <div class="card"><div class="row">${crest(o, 44)}<div class="grow"><h3 class="ell">${esc(o.name)}</h3><div class="small mut">${r.formation} · ${CM.MENTALITY[r.mentality].name} · Son maçlar: ${r.form.map(x => `<span class="tag ${x === 'G' ? 'good' : x === 'M' ? 'bad' : ''}">${x}</span>`).join(' ') || '-'}</div></div></div>
+    <div class="card"><div class="row">${crest(o, 44)}<div class="grow"><h3 class="ell">${esc(o.name)}</h3>${CM.coachName(o) ? `<div class="tiny mut">Teknik direktör: ${esc(CM.coachName(o))}</div>` : ''}<div class="small mut">${r.formation} · ${CM.MENTALITY[r.mentality].name} · Son maçlar: ${r.form.map(x => `<span class="tag ${x === 'G' ? 'good' : x === 'M' ? 'bad' : ''}">${x}</span>`).join(' ') || '-'}</div></div></div>
       <div class="msg small" style="margin:8px 0 0">Beklenen oyun: <b>${esc(r.pred.label)}</b></div></div>
     <div class="card"><div class="row tiny mut" style="justify-content:space-between"><span>${esc(t.short || t.name)}</span><span>${esc(o.short || o.name)}</span></div>${cmp('Savunma', r.sU.def, r.sO.def)}${cmp('Orta saha', r.sU.mid, r.sO.mid)}${cmp('Hücum', r.sU.att, r.sO.att)}${cmp('Kaleci', r.sU.gk, r.sO.gk)}
       <div class="kv" style="margin-top:6px"><div><span>Forvet hızımız</span><b>${r.ourPace.toFixed(1)}</b></div><div><span>Rakip savunma hızı</span><b>${r.theirDefPace.toFixed(1)}</b></div><div><span>Kondisyonumuz</span><b>%${Math.round(r.ourCond)}</b></div><div><span>Rakip kondisyonu</span><b>%${Math.round(r.theirCond)}</b></div></div></div>
@@ -3653,6 +3794,11 @@ SCREENS.finance = () => {
 };
 
 // Yönetim
+// Teknik kadro kartı (gerçek veri: Wikipedia, Aralık 2026)
+function staffHTML(t) {
+  const s = CM.staffOf(t); const rows = [['Teknik direktör', CM.coachName(t) ? [CM.coachName(t)] : []]].concat(CM.STAFF_ROLES.map(([k, l]) => [l, s[k] || []])).filter(r => r[1].length);
+  return `<div class="card"><div class="kv">${rows.map(([l, a]) => `<div><span>${l}</span><b>${a.map(esc).join(', ')}</b></div>`).join('')}</div>${t.id === G().userTeam && s.prev ? `<p class="tiny mut" style="margin:6px 0 0">Önceki teknik direktör: ${esc(s.prev)}</p>` : ''}${rows.length < 2 ? '<p class="tiny mut" style="margin:6px 0 0">Yardımcı kadro verisi yok (kaynakta tablo bulunmuyor).</p>' : ''}</div>`;
+}
 SCREENS.board = () => {
   const g = G(); const t = userTeam(); const b = CM.board(); const c = b.cmp || {}; const L = CM.leagueOf(t.id);
   const pos = CM.sortedTable(L).findIndex(r => r.id === t.id) + 1; const conf = b.conf == null ? 60 : b.conf;
@@ -3664,6 +3810,7 @@ SCREENS.board = () => {
     <div class="card"><div class="kv">${part('Sonuçlar ve hedef', c.res || 0)}${part('Finansal yönetim', c.fin || 0)}${part('Taraftar', c.fan || 0)}${part('Kupalar', c.cup || 0)}${c.med ? part('Medya', c.med) : ''}</div>
       <p class="tiny mut" style="margin:8px 0 0">8. haftadan itibaren hedefin önündeyseniz güven her hafta artar, gerisindeyseniz sıra farkına göre azalır. Bütçeyi eksiye düşürmek ve maaş bütçesini aşmak güveni düşürür. Sezon sonunda hedefi tutturmak +15, tutturamamak −12 ile −30 arası etki eder.</p></div>
     ${(b.log || []).length ? `<div class="card news">${b.log.map(x => `<div><span class="tiny mut">${CM.seasonLabel(x.s)} · ${x.w}. hf</span> <b class="${x.v >= 0 ? 'good' : 'bad'}">${x.v >= 0 ? '+' : ''}${x.v}</b> ${esc(x.why)}</div>`).join('')}</div>` : ''}
+    <h2>Teknik kadro</h2>${staffHTML(t)}
     <h2>Talepler</h2>
     <div class="card"><div class="row"><div class="grow"><b>Ek transfer bütçesi</b><div class="small mut">Sezonda bir kez. Güven en az 65 olmalı; onaylanırsa güven −6, reddedilirse −3.</div></div></div>
       <button class="btn block ${conf >= 65 ? 'pri' : ''}" style="margin-top:8px" data-act="boardreq" data-k="budget" ${b.reqS === g.season ? 'disabled' : ''}>${b.reqS === g.season ? 'Bu sezon istendi' : 'Talep et (~' + M(CM.finBase(t) * 0.1) + ')'}</button></div>
@@ -3791,11 +3938,12 @@ const ACT = {
   ofsell: d => { S.of.sellOn = +d.v; render(); },
   ofaddon: d => { S.of.addonPct = +d.v; render(); },
   ofsend: () => {
-    const O = S.of; const r = CM.bidForPlayer(O.pid, O.fee, { plan: O.plan, sellOn: O.sellOn, addon: Math.round(O.fee * O.addonPct), swap: O.swap });
-    O.msg = res(r) + (r.status === 'counter' ? `<button class="btn block" data-act="ofcounter" data-v="${r.fee}">Bu bedeli teklif et (${M(r.fee)})</button>` : '');
+    const O = S.of; O.lastBid = O.fee; const r = CM.bidForPlayer(O.pid, O.fee, { plan: O.plan, sellOn: O.sellOn, addon: Math.round(O.fee * O.addonPct), swap: O.swap });
+    O.msg = res(r);
     autosave(); render(); if (r.status === 'accepted') contractModal(O.pid, null, null, res(r));
   },
   ofcounter: d => { S.of.fee = +d.v; ACT.ofsend(); },
+  ofacceptc: () => { const O = S.of; const r = CM.acceptSellerCounter(O.pid); O.msg = res(r); if (r.status === 'accepted') O.fee = r.fee; autosave(); render(); if (r.status === 'accepted') contractModal(O.pid, null, null, res(r)); },
   ofclause: () => { const r = CM.payClause(S.of.pid); S.of.msg = res(r); render(); if (r.status === 'accepted') contractModal(S.of.pid, null, null, res(r)); },
   lfstep: d => { S.of.lfee = Math.max(0, S.of.lfee + (+d.d) * stepAmt(Math.max(S.of.lfee, 1e5))); render(); },
   lshare: d => { S.of.share = +d.v; render(); },

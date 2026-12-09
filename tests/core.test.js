@@ -542,4 +542,28 @@ t('rakip analizi ve maç planı: öneriler, uygulama, otomatik plan devreye gire
   let fired = 0; for (let i = 0; i < 40; i++) { const m = new CM.Match(u, gS.teams[id('Inter')], {}).runToEnd(); if (m.h.planDone) { fired++; assert(m.marks.some(x => x.type === 'tac' && x.side === 'h')); } }
   assert(fired >= 5, 'plan devreye girme ' + fired);
 });
+t('alımda pazarlık: satıcı karşı teklifi düşer, kabul edilebilir', () => {
+  const gB = CM.newGame('B', 77); const id = n => Object.keys(gB.teams).find(k => gB.teams[k].name === n);
+  CM.setUserTeam(id('Samsunspor')); const u = gB.teams[gB.userTeam]; u.transferBudget = 300e6;
+  let lowered = 0, accepted = 0, tries = 0;
+  const cands = Object.values(gB.players).filter(p => p.team && p.team !== u.id && gB.teams[p.team].tier === 1 && !CM.isKeyPlayer(p) && gB.teams[p.team].players.length > 19).slice(0, 40);
+  for (const p of cands) {
+    const ask = CM.askingPrice(p); let r = CM.bidForPlayer(p.id, Math.round(ask * 0.8)); if (r.status !== 'counter') continue; tries++;
+    const c1 = r.fee; const sc = CM.sellerCounter(p.id); assert(sc && sc.fee === c1, 'karşı teklif saklanır');
+    r = CM.bidForPlayer(p.id, Math.round((ask * 0.8 + c1) / 2));
+    if (r.status === 'accepted') { accepted++; assert(gB.negotiations[CM.negKey(p.id)].agreedFee < c1, 'ara teklifle anlaşma talepten düşük'); continue; }
+    if (r.status === 'counter') { if (r.fee < c1) lowered++; const r2 = CM.acceptSellerCounter(p.id); assert.strictEqual(r2.status, 'accepted', r2.msg); assert.strictEqual(gB.negotiations[CM.negKey(p.id)].agreedFee, r.fee); }
+  }
+  assert(tries >= 10, 'deneme ' + tries); assert(lowered + accepted >= 3, 'pazarlık işlemedi ' + lowered + '/' + accepted);
+});
+t('teknik kadro: gerçek teknik direktörler, devralma haberi, kulüp değişiminde takas', () => {
+  const gC = CM.newGame('Hoca', 5); const id = n => Object.keys(gC.teams).find(k => gC.teams[k].name === n);
+  const real = gC.leagues.flatMap(L => L.teams).filter(t => CM.staffOf(gC.teams[t]).c).length; assert.strictEqual(real, 96);
+  const gs = gC.teams[id('Galatasaray')]; const prev = CM.staffOf(gs).c; assert(prev);
+  CM.setUserTeam(gs.id); assert.strictEqual(CM.coachName(gs), 'Hoca'); assert.strictEqual(CM.staffOf(gs).prev, prev);
+  assert(gC.news.some(n => (n.t || n.text || JSON.stringify(n)).includes(prev)));
+  const fb = gC.teams[id('Fenerbahçe')]; const fbc = CM.staffOf(fb).c; CM.takeOverCoach(fb.id, gs.id); gC.userTeam = fb.id;
+  assert.strictEqual(CM.coachName(fb), 'Hoca'); assert.strictEqual(CM.staffOf(gs).c, fbc, 'eski kulübe yeni kulübün hocası geçer');
+  assert(CM.STAFF_ROLES.length === 4 && (CM.staffOf(gC.teams[id('Tottenham Hotspur')]).a || []).length);
+});
 process.exit(fails ? 1 : 0);
