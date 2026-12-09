@@ -309,7 +309,7 @@ function addPlayer(p, t) { G.players[p.id] = p; p.team = t ? t.id : null; if (t)
 function wageBill(t) {
   let s = t.players.reduce((s, id) => { const p = G.players[id]; return s + (p.loan && p.loan.from !== t.id ? p.wage * p.loan.share : p.wage); }, 0);
   for (const id of (G.loans || [])) { const p = G.players[id]; if (p && p.loan && p.loan.from === t.id) s += p.wage * (1 - p.loan.share); }
-  return Math.round(s);
+  return Math.round(s + staffWageBill(t));
 }
 
 function newGame(managerName, seed) {
@@ -577,6 +577,7 @@ function makeSide(t, isHome) {
   if (t.id !== G.userTeam || validateLineup(t).length) autoSelect(t, t.id === G.userTeam);
   const slots = FORMATIONS[t.formation].slots; const rk = teamRoles(t);
   const on = t.lineup.map((pid, i) => mkMP(G.players[pid], slots[i], t.id === G.userTeam ? rk[i] : null));
+  if (t.id === G.userTeam) { const mv = movesOf(t); on.forEach((x, i) => { x.mv = mv[i] || null; }); }
   return {
     team: t, home: isHome, formation: t.formation, mentality: t.mentality, ins: insOf(t.id === G.userTeam ? t : null),
     on, bench: t.bench.slice(), used: [], subs: 0,
@@ -595,6 +596,7 @@ function Match(home, away, opts) {
   this.minute = 0; this.half = 1; this.events = []; this.done = false;
   this.ext1 = ri(0, 3); this.ext2 = ri(1, 5); this.scorers = [];
   this.tl = []; this.marks = [];
+  this.h.mul = sideMul(home, away); this.a.mul = sideMul(away, home);
   this.calc(this.h); this.calc(this.a);
   for (const [s, o] of [[this.h, this.a], [this.a, this.h]]) if (s.team.id !== G.userTeam) { aiInstructions(s, o); }
   this.calc(this.h); this.calc(this.a);
@@ -613,14 +615,15 @@ Match.prototype.calc = function (s) {
     let e = slotRating(p, m.pos) * (0.72 + 0.28 * m.cond / 100) * (0.94 + 0.12 * p.morale / 100) * (0.97 + 0.06 * clamp((p.form - 5.5) / 2.5, 0, 1));
     if (m.inj) e *= 0.5;
     if (m.pos === 'GK') gk = e;
-    const cm = mpMod(m, 'c');
-    CONTRIB[m.pos].forEach((c, k) => v[k] += c * e * cm[k]);
+    const cm = mpMod(m, 'c'); const mvm = m.mv ? moveMul(p, m.mv) : null;
+    CONTRIB[m.pos].forEach((c, k) => v[k] += c * e * cm[k] * (mvm ? mvm[k] : 1));
   }
   const fm = FORMATIONS[s.formation].mod, mm = MENTALITY[s.mentality]; const ha = s.home && !s.neutral ? 1.04 : 1;
   const I = s.ins || { press: 0, tempo: 0, width: 0, line: 0 };
   const sweeper = this.active(s).some(m => m.pos === 'GK' && m.role === 'sk') && I.line > 0 ? 0.02 : 0;
   const im = { mid: 1 + 0.035 * I.press - 0.03 * I.tempo + 0.02 * I.line, def: 1 - 0.02 * I.press - 0.025 * I.line + 0.015 * -I.width + sweeper - (I.line < 0 ? -0.02 : 0), att: 1 + 0.02 * I.tempo + 0.01 * I.width };
-  s.str = { def: v[0] / REF[0] * fm.def * mm.def * ha * im.def, mid: v[1] / REF[1] * fm.mid * mm.mid * ha * im.mid, att: v[2] / REF[2] * fm.att * mm.att * ha * im.att, gk };
+  const sm = s.mul || 1; const gu = s.gkUp ? [0.85, 1.03, 1.1] : [1, 1, 1];
+  s.str = { def: v[0] / REF[0] * fm.def * mm.def * ha * im.def * sm * gu[0], mid: v[1] / REF[1] * fm.mid * mm.mid * ha * im.mid * sm * gu[1], att: v[2] / REF[2] * fm.att * mm.att * ha * im.att * sm * gu[2], gk };
   s.pressQ = (this.active(s).reduce((a, m) => a + (m.pos === 'GK' ? 0 : (m.p.a.workrate + m.p.a.stamina) / 2 + (mpRole(m).press || 0) * 100), 0) / 10) / 12;
 };
 Match.prototype.label = function (min) {
@@ -635,13 +638,14 @@ const SHOOT_W = { ST: 3.4, AMC: 3, AMR: 3, AML: 3, MC: 1.4, MR: 1.6, ML: 1.6, DM
 Match.prototype.step = function () {
   if (this.done) return [];
   const start = this.events.length;
+  if (this._var && --this._var.n < 0) this.resolveVar();
   this.minute++;
   const m = this.minute; const lab = this.label(m);
   const H = this.h, A = this.a;
   // yorgunluk
   for (const s of [H, A]) for (const x of this.active(s)) {
     const I = s.ins || {};
-    const drain = (0.13 + (20 - x.p.a.stamina) * 0.012) * (s.mentality === 'att' ? 1.1 : 1) * (x.pos === 'GK' ? 0.3 : 1) * (1 + 0.12 * (I.press || 0) + 0.06 * (I.tempo || 0)) * mpMod(x, 'dr');
+    const drain = (0.13 + (20 - x.p.a.stamina) * 0.012) * (s.mentality === 'att' ? 1.1 : 1) * (x.pos === 'GK' ? 0.3 : 1) * (1 + 0.12 * (I.press || 0) + 0.06 * (I.tempo || 0)) * mpMod(x, 'dr') * (x.mv && MOVES[x.mv] ? MOVES[x.mv].dr : 1);
     x.cond = Math.max(20, x.cond - drain);
   }
   if (m % 5 === 0) { this.calc(H); this.calc(A); }
@@ -721,7 +725,7 @@ Match.prototype.shooterSkill = function (x, kind) {
   const a = x.p.a; const base = kind === 'header' ? a.heading * .6 + a.strength * .2 + a.positioning * .2 : a.finishing * .55 + a.composure * .25 + a.technique * .2;
   return base * familiarity(x.p.pos, x.pos) * (0.75 + 0.25 * x.cond / 100);
 };
-Match.prototype.gkSkill = function (s) { const g = this.gk(s); if (!g) return 5; const a = g.p.a; return (g.pos === 'GK' ? (a.handling + a.reflexes + a.oneOnOne) / 3 : 4) * (0.85 + 0.15 * g.cond / 100); };
+Match.prototype.gkSkill = function (s) { const g = this.gk(s); if (!g) return 5; const a = g.p.a; return (g.pos === 'GK' ? (a.handling + a.reflexes + a.oneOnOne) / 3 : 4) * (0.85 + 0.15 * g.cond / 100) * (0.97 + staffR(s.team).g * 0.003) * (s.gkUp ? 0.85 : 1); };
 Match.prototype.shot = function (att, def, lab, creator, kind) {
   const header = kind === 'cross' && rnd() < 0.45 || kind === 'corner';
   const shooter = this.pickPlayer(att, x => (kind === 'corner' ? (x.pos === 'DC' ? 3 : SHOOT_W[x.pos]) : SHOOT_W[x.pos]) * Math.sqrt(header ? x.p.a.heading : x.p.a.finishing) * (x === creator ? .3 : 1) * mpMod(x, header ? 'hd' : 'sh'));
@@ -767,6 +771,15 @@ Match.prototype.goal = function (att, def, lab, shooter, assister, txt) {
   this.scorers.push({ side: att.home ? 'h' : 'a', pid: shooter.p.id, name: sname(shooter.p), min: lab });
   this.mark(att, 'goal', sname(shooter.p));
   this.log(lab, 'goal', att, t, { pid: shooter.p.id });
+  if (!this._var && rnd() < 0.035) this._var = { att, def, shooter, assister, n: 1 };
+};
+Match.prototype.resolveVar = function () {
+  const v = this._var; this._var = null; if (!v) return;
+  const { att, def, shooter, assister } = v; att.goals--; shooter.goals--; shooter.rating -= 1.0; if (assister) { assister.assists--; assister.rating -= 0.5; }
+  const g = this.gk(def); if (g) g.rating += 0.3; for (const x of this.active(def)) if (POS_GROUP[x.pos] === 'D') x.rating += 0.12;
+  for (let i = this.scorers.length - 1; i >= 0; i--) if (this.scorers[i].pid === shooter.p.id) { this.scorers.splice(i, 1); break; }
+  for (let i = this.marks.length - 1; i >= 0; i--) if (this.marks[i].type === 'goal') { this.marks.splice(i, 1); break; }
+  this.log(this.label(this.minute), 'var', att, 'VAR incelemesi: gol ' + pick(['ofsayt', 'faul', 'elle oynama']) + ' gerekçesiyle iptal edildi (' + sname(shooter.p) + ')! Skor ' + this.h.goals + '-' + this.a.goals + '.');
 };
 Match.prototype.corner = function (att, def, lab) {
   att.stats.corners++;
@@ -821,7 +834,7 @@ Match.prototype.doSub = function (s, out, inP, lab, pos) {
   const idx = s.bench.indexOf(inP.id); if (idx < 0) return false;
   s.bench.splice(idx, 1); s.subs++;
   out.off = true; out.subbed = true; s.used.push(out);
-  const nm = mkMP(inP, pos || out.pos, pos && pos !== out.pos ? null : out.role); nm.start = false; nm.minIn = this.minute;
+  const nm = mkMP(inP, pos || out.pos, pos && pos !== out.pos ? null : out.role); nm.start = false; nm.minIn = this.minute; nm.mv = pos && pos !== out.pos ? null : out.mv || null;
   if (s.team.id === G.userTeam) this.mark(s, 'sub', sname(inP) + ' ↔ ' + sname(out.p));
   s.on.push(nm);
   this.log(lab, 'sub', s, s.team.name + ' oyuncu değişikliğine gitti: ' + sname(inP) + ' oyuna girdi, ' + sname(out.p) + ' çıktı.');
@@ -862,7 +875,7 @@ Match.prototype.setTactics = function (side, formation, mentality, ins) {
     // mevcut oyuncuları yeni slotlara en iyi şekilde dağıt
     const pairs = []; slots.forEach((sl, si) => act.forEach(x => pairs.push([si, x, slotRating(x.p, sl) + (x.pos === 'GK' && sl === 'GK' ? 999 : 0)])));
     pairs.sort((a, b) => b[2] - a[2]); const fs = new Set(), fx = new Set();
-    for (const [si, x] of pairs) { if (fs.has(si) || fx.has(x)) continue; fs.add(si); fx.add(x); x.pos = slots[si]; }
+    for (const [si, x] of pairs) { if (fs.has(si) || fx.has(x)) continue; fs.add(si); fx.add(x); x.pos = slots[si]; x.mv = null; }
   }
   if (mentality) s.mentality = mentality;
   this.calc(s);
@@ -882,6 +895,7 @@ Match.prototype.userSub = function (side, outPid, inPid) {
 Match.prototype.runToEnd = function () { while (!this.done) this.step(); return this; };
 Match.prototype.allMP = function (s) { return s.on.concat(s.used.filter(u => !s.on.includes(u))); };
 Match.prototype.finish = function () {
+  if (this._var) this.resolveVar();
   const H = this.h, A = this.a; const tot = H.stats.poss + A.stats.poss || 1;
   H.stats.possPct = Math.round(H.stats.poss / tot * 100); A.stats.possPct = 100 - H.stats.possPct;
   for (const [s, o] of [[H, A], [A, H]]) {
@@ -917,7 +931,7 @@ function applyPlayers(mt, league) {
       const p = x.p; playedIds.add(p.id);
       pushPT(p, x.start ? 1 : 0.5);
       p.career.apps++; p.career.goals += x.goals;
-      if (league) { p.st.apps++; p.st.goals += x.goals; p.st.assists += x.assists; p.st.rSum += x.rating; p.st.rN++; }
+      if (league) { p.lastR = { s: G.season, w: G.week, r: x.rating }; p.st.apps++; p.st.goals += x.goals; p.st.assists += x.assists; p.st.rSum += x.rating; p.st.rN++; }
       else { p.st.cupApps = (p.st.cupApps || 0) + 1; p.st.cupGoals = (p.st.cupGoals || 0) + x.goals; }
       p.ratings.push(x.rating); if (p.ratings.length > 5) p.ratings.shift();
       p.form = p.ratings.reduce((a, b) => a + b, 0) / p.ratings.length;
@@ -968,20 +982,21 @@ function playWeek(userMatch) {
     if (p.ban > 0) p.ban--;
     if (p.inj > 0) { p.inj--; if (p.inj === 0) recoverFromInjury(p); }
     const tr = p.team && G.teams[p.team] ? trainingOf(G.teams[p.team]) : TRAINING.normal;
-    p.cond = Math.min(100, p.cond + 28 + (p.a.stamina - 10) * 0.6 + tr.rec);
+    p.cond = Math.min(100, p.cond + 28 + (p.a.stamina - 10) * 0.6 + tr.rec + (p.team && G.teams[p.team] ? (staffR(G.teams[p.team]).f - 10) * 0.5 : 0));
     p.morale += (70 - p.morale) * 0.05;
     if (p.team && p.age <= 23) { p.trA = (p.trA || 0) + tr.dev; p.trN = (p.trN || 0) + 1; }
   }
   for (const e of G._pending) {
     const p = G.players[e.pid];
     if (e.ban) { p.ban += e.ban; if (p.team === G.userTeam) pushNews(pname(p) + ' ' + e.ban + ' maç cezalı.'); }
-    if (e.inj) { const len = Math.round(e.inj * (p.team && G.teams[p.team] ? trainingOf(G.teams[p.team]).injLen * trainFacEffect(G.teams[p.team]).injLen : 1)) || 1; p.inj = Math.max(p.inj, len); p.injLen = Math.max(p.injLen || 0, len); if (p.team === G.userTeam) pushNews(pname(p) + ' sakatlandı (' + len + ' hafta).'); }
+    if (e.inj) { const len = Math.round(e.inj * (p.team && G.teams[p.team] ? trainingOf(G.teams[p.team]).injLen * trainFacEffect(G.teams[p.team]).injLen * (1.1 - staffR(G.teams[p.team]).f * 0.01) : 1)) || 1; p.inj = Math.max(p.inj, len); p.injLen = Math.max(p.injLen || 0, len); if (p.team === G.userTeam) pushNews(pname(p) + ' sakatlandı (' + len + ' hafta).'); }
   }
   delete G._pending;
+  if (G.userTeam) { teWeekly(); storyWeekly(w); }
   weeklyMorale();
   if (w === MID_SEASON_DEV) for (const id in G.players) develop(G.players[id], 0.5);
   G.week++;
-  weeklyTransfers(); aiPreContracts();
+  weeklyTransfers(); aiPreContracts(); if (G.userTeam) agentWeekly();
   // değerler
   if (G.week % 4 === 0) for (const id in G.players) { const p = G.players[id]; p.value = valueOf(p); }
   for (const id in G.teams) if (id !== G.userTeam) autoSelect(G.teams[id]);
@@ -1016,6 +1031,7 @@ function askingPrice(p) {
   if (p.listed) f = 0.9;
   if (p.wantsOut) f *= 0.85; // transfer talep eden oyuncu
   if (p.contract <= 1) f *= 0.85;
+  if (p.sellOn && p.sellOn.to !== G.userTeam) f *= 1 + p.sellOn.pct * 0.6; // satıştan pay borcu: kulüp zarar etmemek için daha çok ister
   return roundMoney(v * f);
 }
 function negKey(pid) { return G.season + ':' + (G.week <= WIN_SUMMER_END ? 'S' : 'W') + ':' + pid; }
@@ -1142,6 +1158,8 @@ function contractDemand(p, t) {
   let w = baseWage(p, t.rep) * (1 + Math.max(0, curRep - t.rep) / 80);
   if (p.team && p.team !== t.id) w = Math.max(w, p.wage * 1.1);
   if (p.team === t.id) w = Math.max(w, p.wage * (1.0 + (ability(p) > teamAvgAbility(t, 11) ? 0.15 : 0.05)));
+  if (p.age <= 23 && p.team !== t.id) { const rr = roleRank(naturalRole(p, t)); w *= rr <= 1 ? 1.25 : rr === 2 ? 1.08 : 0.94; } // gençler süre ister
+  if (p.age <= 19) w *= 0.85;
   w = Math.round(w * (0.95 + ((p.id * 7919) % 100) / 500) / 50) * 50;
   const years = p.age >= 32 ? 1 : p.age >= 29 ? 2 : p.age <= 23 ? 4 : 3;
   return { wage: w, years };
@@ -1150,6 +1168,7 @@ function willingToJoin(p, t) {
   const ab = ability(p); const tq = teamAvgAbility(t, 11);
   if (p.team && G.teams[p.team].rep - t.rep > 22 && ab > tq + 6) return false;
   if (ab > tq + 18 && t.rep < 75) return false;
+  if (p.age <= 23 && p.team && p.team !== t.id && ab >= tq - 2 && roleRank(naturalRole(p, t)) <= 0 && ['İlk 11', 'Yıldız'].includes(p.role)) return false; // genç: süre bulamayacağı yere gitmez
   return true;
 }
 // Sözleşme maddeleri: imza parası, serbest kalma bedeli, rol vaadi
@@ -1335,7 +1354,8 @@ function weeklyTransfers() {
   if (open) processPendingSales();
   const teams = Object.values(G.teams).filter(t => t.tier === 1 && t.id !== G.userTeam);
   if (open) {
-    for (const t of teams) { if (rnd() > 0.14) continue; aiBuy(t); }
+    const dl = deadlineDay(); if (dl && G.userTeam) pushNews('Transfer kapanış günü! Son saatlerde teklifler ve temsilci önerileri artıyor.');
+    for (const t of teams) { if (rnd() > (dl ? 0.3 : 0.14)) continue; aiBuy(t); }
     for (const t of teams) if (t.players.length < 20) aiSignFree(t);
   }
   // kullanıcıya teklifler
@@ -1346,7 +1366,7 @@ function weeklyTransfers() {
     if (open && p.clause && clauseTrigger(p, u, teams)) continue;
     if (p.loanListed) { if (open && rnd() < 0.35) loanOfferFor(p, u, teams); continue; }
     // kapalı dönemde de teklif gelir (daha seyrek); kabul edilirse dönem açılınca gerçekleşir
-    const pr = (p.listed ? 0.4 : p.wantsOut ? 0.25 : (isKeyPlayer(p) ? 0.03 : 0.015)) * (open ? 1 : 0.5);
+    const pr = (p.listed ? 0.4 : p.wantsOut ? 0.25 : (isKeyPlayer(p) ? 0.03 : 0.015)) * (open ? (deadlineDay() ? 2 : 1) : 0.5);
     if (rnd() < pr) {
       const v = valueOf(p);
       const buyers = teams.filter(t => t.rep >= u.rep - 15 && t.transferBudget > v * 0.9 && t.players.length < 28);
@@ -1548,6 +1568,8 @@ function settleAddons() {
 function logTransfer(p, from, to, fee, kind) {
   (G.transfers || (G.transfers = [])).unshift({ season: G.season, week: G.week, pid: p.id, name: pname(p), from, to, fee, kind: kind || null });
   if (G.transfers.length > 60) G.transfers.length = 60;
+  if (G.userTeam && from !== G.userTeam && to !== G.userTeam && (fee >= 20e6 || (G.teams[to] && G.teams[to].rep >= 85 && fee >= 8e6))) worldNews(pname(p) + ' ' + (from && G.teams[from] ? G.teams[from].name : 'serbest') + ' → ' + (G.teams[to] ? G.teams[to].name : '?') + (fee ? ' (' + fmtMoney(fee) + ')' : '') + '.', 'tr');
+  if (G.userTeam && to === G.userTeam && kind !== 'loanret') { const pc = prosCons(p); const fitTxt = pc.pros.concat(pc.cons).find(x => x.startsWith('Taktik uyum')); if (fitTxt) pushNews('Basın: ' + pname(p) + ' sisteme uyum sağlayabilecek mi? ' + fitTxt + '.'); }
 }
 
 function settlePreContracts() {
@@ -1842,6 +1864,7 @@ function startNewSeason(newTeamId) {
   // 5) İş değişikliği (küme düşme / kovulma)
   if (newTeamId) { takeOverCoach(newTeamId, G.userTeam); G.userTeam = newTeamId; G.board = { miss: 0 }; pushNews(G.manager + ' yeni kulübü ' + G.teams[newTeamId].name + ' ile anlaştı.'); }
   // 6) Yeni fikstür
+  { const ut = G.teams[G.userTeam]; if (ut && ut.te) { ut.te.fam *= 0.85; ut.te.streak = 0; } } G.drawShow = null; G.agents = []; G.rumors = [];
   G.season++; G.week = 0; G.negotiations = {}; G.inbox = []; G.lastUserMatch = null;
   settlePayables();
   // yapay zekâ kulüpleri: ekside kalan kasayı sahip/kredi kapatır (iflas sarmalını önler)
@@ -1901,6 +1924,8 @@ function develop(p, frac) {
   else if (p.age <= 30) d = rf(-2, 0.5);
   else d = -rf(1.5, 3.5) - (p.age - 31) * 0.8;
   d *= frac;
+  d *= philoMul(p, d);
+  if (p.pos === 'GK' && d > 0 && p.team && G.teams[p.team]) d *= 0.8 + staffR(G.teams[p.team]).g * 0.025;
   const seasonEnd = G.week >= SEASON_WEEKS; const pb = perfBonus(p, seasonEnd); d += pb;
   if (pb > 0 && seasonEnd && perfIndex(p) >= 1 && ab >= p.pot - 3) p.pot = Math.min(99, p.pot + Math.round(pb * 0.6)); // tavanı da yükselir
   const steps = d / 5; // ölçek 1-20
@@ -1927,6 +1952,7 @@ const TRAINING = {
   light: { name: 'Hafif', dev: 0.85, inj: 0.75, injLen: 0.9, rec: 6, desc: 'Daha hızlı toparlanma, daha az sakatlık; gençler daha yavaş gelişir.' },
   normal: { name: 'Normal', dev: 1, inj: 1, injLen: 1, rec: 0, desc: 'Dengeli program.' },
   heavy: { name: 'Yoğun', dev: 1.2, inj: 1.4, injLen: 1.15, rec: -6, desc: 'Gençler daha hızlı gelişir; yorgunluk ve sakatlık riski artar.' },
+  tactic: { name: 'Taktik ağırlıklı', dev: 0.92, inj: 0.9, injLen: 1, rec: 2, tac: 1.7, desc: 'Taktik anlama hızla artar (Taktiksel Etkinlik ↑); gençlerin bireysel gelişimi biraz yavaşlar.' },
 };
 function trainingOf(t) { return TRAINING[(t && t.training) || 'normal']; }
 function setTraining(k) { if (!TRAINING[k]) return false; G.teams[G.userTeam].training = k; pushNews('Antrenman programı: ' + TRAINING[k].name + '.'); return true; }
@@ -2044,6 +2070,7 @@ function drawRound(cup, ri) {
     if (G.teams[h].tier === 1 && G.teams[a].tier === 2) [h, a] = [a, h]; // alt lig takımı ev sahibi
     r.ties.push(mkTie(h, a, cup.name, r.name, r.name === 'Final'));
   }
+  if (G.userTeam && r.ties.some(x => x.h === G.userTeam || x.a === G.userTeam)) G.drawShow = { cup: cup.name, round: r.name, ties: r.ties.map(x => [x.h, x.a]), week: G.week };
 }
 function weekTies(w) {
   const out = [];
@@ -2306,6 +2333,8 @@ function pressConference() {
     opts: [{ k: 'praise', label: 'Dünya çapında bir oyuncu', hint: 'Oyuncu ++; genç ve soğukkanlı değilse rehavet riski' }, { k: 'calm', label: 'Ayakları yere bassın, daha iyisini yapabilir', hint: 'Oyuncu −, genç oyuncuda gelişim +' }, { k: 'team', label: 'Takımın başarısı', hint: 'Takım morali +' }] });
   else if (cold) qs.push({ id: 'player', kind: 'cold', pid: cold.id, q: pname(cold) + ' formsuz. Kulübeye çekecek misiniz?',
     opts: [{ k: 'back', label: 'Ona güvenim tam', hint: 'Oyuncu +' }, { k: 'warn', label: 'Forma garantisi kimsede yok', hint: 'Karakterliyse toparlanır, değilse moral −' }] });
+  { const te = tacEffect(t); if (te.v < 45 || te.v >= 80) qs.push({ id: 'tac', kind: te.v < 45 ? 'bad' : 'good', q: te.v < 45 ? 'Takım sahada ne yapacağını bilmiyor gibi. Planınız oturmadı mı?' : 'Takımınız sistemi ezberlemiş görünüyor. Sır ne?',
+    opts: te.v < 45 ? [{ k: 'time', label: 'Zaman gerekiyor, sabırlı olun', hint: 'Baskı −, yönetim güveni hafif −' }, { k: 'simplify', label: 'Planı sadeleştireceğiz', hint: 'Taktik anlama +5' }] : [{ k: 'work', label: 'Antrenmanda çok çalıştık', hint: 'Takım morali +' }, { k: 'staff', label: 'Teknik ekibimin eseri', hint: 'Basınla ilişki +, yönetim +' }] }); }
   m.press = { key, w: G.week, s: G.season, opp: oppId, derby, qs, ans: {}, done: false };
   return m.press;
 }
@@ -2315,7 +2344,13 @@ function pressAnswer(qid, k) {
   const q = pc.qs.find(x => x.id === qid); if (!q || !q.opts.some(o => o.k === k)) return { ok: false, msg: '?' };
   pc.ans[qid] = k; const t = G.teams[G.userTeam]; const m = mediaOf(); const opp = G.teams[pc.opp]; let msg = '';
   if (Object.keys(pc.ans).length === 1) relAdd(2);
-  if (qid === 'match') {
+  if (qid === 'tac') {
+    const st = teState(t);
+    if (k === 'time') { pressAdd(-3); confAdd('med', -1, 'Taktik sabır çağrısı'); msg = 'Basın şimdilik sabırlı; ama sonuçlar gelmezse soru tekrar gelir.'; }
+    else if (k === 'simplify') { st.fam = Math.min(100, st.fam + 5); msg = 'Sade plan mesajı: oyuncular rahatladı (anlama +5).'; }
+    else if (k === 'work') { teamMorale(t, 3); msg = 'Oyuncular emeklerinin görülmesinden memnun (moral +3).'; }
+    else { relAdd(3); confAdd('med', 1, 'Teknik ekibe övgü'); msg = 'Teknik ekibe övgü basında olumlu karşılandı.'; }
+  } else if (qid === 'match') {
     const mult = pc.derby ? 1.5 : 1;
     if (k === 'confident') { teamMorale(t, 3); m.promise = { key: pc.key, opp: pc.opp, stake: mult }; msg = 'Oyuncular özgüvenli mesajı sevdi (moral +3). Kazanırsanız taraftar coşacak; kaybederseniz sözünüz hatırlatılacak.'; }
     else if (k === 'respect') { teamMorale(t, 1); m.promise = { key: pc.key, opp: pc.opp, stake: 0, humble: true }; msg = 'Dengeli bir açıklama. Sürpriz sonuç taraftarı sevindirir.'; }
@@ -2447,6 +2482,7 @@ function scoutReport(oppId) {
   const plan = insOf(t);
   for (const k in plan) { const rs = recs.filter(r => r.k === k); if (!rs.length) continue; const s = rs.reduce((a, r) => a + r.v, 0); plan[k] = s > 0 ? 1 : s < 0 ? -1 : (rs.some(r => r.v === 0) ? Math.min(0, plan[k]) : 0); }
   const mentality = ratio > 1.15 ? 'att' : ratio < 0.85 ? 'def' : t.mentality;
+  G.scouted = G.season + ':' + G.week; { const te = tacEffect(t); notes.push('Taktiksel Etkinlik ' + te.v + ': ' + te.label + '.' + (te.cx.over > 0 ? ' Plan bu kadro için fazla karmaşık (' + te.cx.cx + '/' + te.cx.cap + ').' : '')); if (te.streak >= 10) notes.push('Uzun süredir aynı dizilişi oynuyorsunuz (' + te.streak + ' hafta): rakip analistler tarzınızı çözmeye başladı.'); if (staffR(t).n < 9) notes.push('Analistiniz zayıf (' + staffR(t).n + '/20): rapordaki tahminler daha az isabetli.'); }
   return { opp: oppId, formation: o.formation, mentality: o.mentality, sU, sO, ratio, pred, ourPace, theirDefPace, ourCond, theirCond, keys, out, form, recs, notes, plan, planMentality: mentality, flankWeak: F.flankWeak };
 }
 function applyScoutPlan(oppId, withMentality) {
@@ -2511,7 +2547,292 @@ function academyOutlook(t) {
 }
 
 // ---------------------------------------------------------------- HABERLER
-function pushNews(text) { if (!G) return; G.news.unshift({ s: G.season, w: G.week, text }); if (G.news.length > 40) G.news.length = 40; }
+function pushNews(text) { if (!G) return; G.news.unshift({ s: G.season, w: G.week, text, cat: 'me' }); if (G.news.length > 90) G.news.length = 90; }
+
+// ---------------------------------------------------------------- TEKNİK KADRO (puanlar, piyasa, etkiler)
+const STAFF_ALL = [['c', 'Teknik direktör'], ['a', 'Yardımcı antrenör'], ['g', 'Kaleci antrenörü'], ['f', 'Kondisyoner'], ['n', 'Analist']];
+const STAFF_EFFECT = {
+  a: 'Taktik anlama hızı, maç içi tavsiye isabeti, otomatik değişiklikler',
+  g: 'Kalecilerin gelişimi ve maçtaki kurtarış gücü (±%3)',
+  f: 'Haftalık kondisyon toparlanması, sakatlık süresi',
+  n: 'Rakip analizi (Taktiksel Etkinlik), gözlemci raporu isabeti',
+  c: 'Takım gücü (yapay zekâ kulüplerinde ±%2)',
+};
+function staffR(t) {
+  if (!t.staffR) { const b = clamp((t.rep - 30) / 4, 4, 16); const r = () => clamp(Math.round(b + gauss() * 1.8), 3, 20); t.staffR = { c: r(), a: r(), g: r(), f: r(), n: r() }; }
+  return t.staffR;
+}
+function staffWord(v) { return v >= 17 ? 'Olağanüstü' : v >= 14 ? 'Çok iyi' : v >= 11 ? 'İyi' : v >= 8 ? 'Orta' : 'Zayıf'; }
+function staffWage(t, r) { return roundMoney(Math.max(1000, finBase(t) * 0.0003 * Math.pow(r / 10, 2))); }
+function staffList(t) {
+  const s = staffOf(t); const R = staffR(t);
+  return STAFF_ALL.map(([k, l]) => ({ k, label: l, names: k === 'c' ? (coachName(t) ? [coachName(t)] : []) : (s[k] || []), r: k === 'c' && t.id === G.userTeam ? null : R[k], wage: t.staffWage && t.staffWage[k] || null, eff: STAFF_EFFECT[k] }));
+}
+function staffMarket(role) {
+  const t = G.teams[G.userTeam]; if (!t || !STAFF_EFFECT[role] || role === 'c') return [];
+  const key = G.season + ':' + Math.floor(G.week / 6);
+  G.staffMkt = G.staffMkt && G.staffMkt.key === key ? G.staffMkt : { key, r: {} };
+  if (!G.staffMkt.r[role]) {
+    const L = LEAGUES.find(l => l.id === t.league) || LEAGUES[0]; const cur = staffR(t)[role];
+    G.staffMkt.r[role] = [0, 1, 2, 3].map(i => { const nat = rnd() < 0.6 ? L.nat : pick(LEAGUES).nat; const nm = NAMES[nat] || NAMES.FOR;
+      const r = clamp(Math.round(cur - 3 + i * 2 + gauss() * 1.5), 4, 20); return { name: pick(nm[0]) + ' ' + pick(nm[1]), nat, r, wage: staffWage(t, r) }; });
+  }
+  return G.staffMkt.r[role];
+}
+function hireStaff(role, i) {
+  const t = G.teams[G.userTeam]; const c = staffMarket(role)[i]; if (!c) return { ok: false, msg: 'Aday yok.' };
+  const R = staffR(t); const old = (staffOf(t)[role] || [])[0]; const oldW = (t.staffWage && t.staffWage[role]) || staffWage(t, R[role]);
+  const comp = roundMoney(oldW * 8);
+  if (t.transferBudget < comp) return { ok: false, msg: 'Eski personelin tazminatı (' + fmtMoney(comp) + ') için bütçe yetersiz.' };
+  t.transferBudget -= comp; finAdd('staff', -comp);
+  staffOf(t)[role] = [c.name]; R[role] = c.r; (t.staffWage || (t.staffWage = {}))[role] = c.wage;
+  G.staffMkt.r[role].splice(i, 1);
+  pushNews(c.name + ' ' + STAFF_ALL.find(x => x[0] === role)[1].toLocaleLowerCase('tr') + ' olarak göreve başladı (' + c.r + '/20).' + (old ? ' ' + old + ' ile yollar ayrıldı.' : '') + (comp ? ' Tazminat ' + fmtMoney(comp) + '.' : ''));
+  return { ok: true, msg: c.name + ' imzaladı. Haftalık maaş ' + fmtMoney(c.wage) + ', tazminat ' + fmtMoney(comp) + '.' };
+}
+function staffWageBill(t) { return t.staffWage ? Object.values(t.staffWage).reduce((a, b) => a + b, 0) : 0; }
+
+// ---------------------------------------------------------------- OYUNCU HAREKETLERİ (taktik tahtasında oklar)
+// c: [savunma, orta saha, hücum] katkı çarpanı; at: hareketi besleyen nitelikler; dr: yorgunluk
+const MOVES = {
+  f: { name: 'İleri koşu', short: 'İleri', c: [0.9, 1, 1.12], at: ['pace', 'workrate'], dr: 1.12, desc: 'Savunma arkasına koşar; hücuma katkı ↑, geride boşluk bırakır.' },
+  r: { name: 'Serbest dolaş', short: 'Serbest', c: [0.92, 1.06, 1.08], at: ['vision', 'decisions'], dr: 1.08, desc: 'Boş alan arar; yaratıcılık ↑, pozisyon disiplini ↓.' },
+  i: { name: 'İçe kat', short: 'İçe', c: [0.97, 1.07, 1.05], at: ['dribbling', 'vision'], dr: 1.04, desc: 'Kanattan merkeze kat eder; orta saha ve şut ↑, genişlik ↓.' },
+  w: { name: 'Çizgiye aç', short: 'Çizgi', c: [0.96, 0.98, 1.07], at: ['crossing', 'pace'], dr: 1.06, desc: 'Kenar çizgisine açılır; orta ve genişlik ↑.' },
+  b: { name: 'Geriye düş', short: 'Geri', c: [1.1, 1.05, 0.88], at: ['positioning', 'passing'], dr: 0.96, desc: 'Topu karşılamak için geriye gelir; savunma ve oyun kurma ↑, hücum ↓.' },
+};
+function movesFor(slot) {
+  if (slot === 'GK') return [];
+  const wide = ['DR', 'DL', 'MR', 'ML', 'AMR', 'AML'].includes(slot);
+  return Object.keys(MOVES).filter(k => wide || (k !== 'i' && k !== 'w'));
+}
+function moveMul(p, mv) {
+  const M = MOVES[mv]; if (!M || !p) return null;
+  const q = clamp(M.at.reduce((a, k) => a + p.a[k], 0) / M.at.length / 13, 0.7, 1.2);
+  return M.c.map(c => c >= 1 ? 1 + (c - 1) * q : c);
+}
+function setMove(i, mv) {
+  const t = G.teams[G.userTeam]; const slot = FORMATIONS[t.formation].slots[i]; if (!slot) return false;
+  t.moves = t.moves && t.moves.f === t.formation ? t.moves : { f: t.formation, m: {} };
+  if (!mv || !movesFor(slot).includes(mv)) delete t.moves.m[i]; else t.moves.m[i] = mv;
+  return true;
+}
+function movesOf(t) { return t.moves && t.moves.f === t.formation ? t.moves.m : {}; }
+
+// ---------------------------------------------------------------- TAKTİKSEL ETKİNLİK
+// 4 gösterge: Anlama (taktiğe aşinalık), Yeterlilik (rol uyumu), Benimseme (soyunma odası), Rakip analizi
+function teState(t) { if (!t.te) t.te = { fam: 55, sig: t.formation + '|' + t.mentality, isig: '', streak: 0, hist: [] }; return t.te; }
+function tacSig(t) { return JSON.stringify([insOf(t), t.roles || {}, movesOf(t)]); }
+function tacComplexity(t) {
+  const I = insOf(t); const rk = teamRoles(t); const slots = FORMATIONS[t.formation].slots;
+  const nIns = INSTR_KEYS.filter(k => I[k]).length;
+  const nRoles = rk.filter((k, i) => k !== rolesFor(slots[i])[0].k).length;
+  const nMv = Object.keys(movesOf(t)).length; const pl = matchPlanOf(t); const nPl = Object.values(pl).filter(v => v).length;
+  const cx = nIns + nRoles * 0.5 + nMv * 0.6 + nPl * 0.5;
+  const xs = t.lineup.map(id => G.players[id]).filter(Boolean);
+  const ment = xs.length ? xs.reduce((a, p) => a + (p.a.decisions + p.a.positioning + p.a.vision) / 3, 0) / xs.length : 10;
+  const cap = Math.round((1.5 + ment / 2.6) * 10) / 10;
+  return { cx: Math.round(cx * 10) / 10, cap, over: Math.max(0, cx - cap) };
+}
+function tacEffect(t) {
+  const st = teState(t); const R = staffR(t);
+  const slots = FORMATIONS[t.formation].slots; const rk = teamRoles(t);
+  const fits = t.lineup.map((id, i) => { const p = G.players[id]; return p ? roleFit(p, roleOf(slots[i], rk[i])) * familiarity(p.pos, slots[i]) : 0.3; });
+  const fam = Math.round(st.fam);
+  const fit = Math.round(clamp(fits.reduce((a, b) => a + b, 0) / Math.max(1, fits.length) * 125, 0, 100));
+  const buy = Math.round(clamp(teamHarmony(t).v * 1.15, 0, 100));
+  const scouted = G.scouted === G.season + ':' + G.week;
+  const ana = Math.round(clamp(25 + R.n * 2.6 + (scouted ? 22 : 0), 0, 100));
+  const cx = tacComplexity(t);
+  const v = Math.round(clamp(0.35 * fam + 0.25 * fit + 0.2 * buy + 0.2 * ana - cx.over * 7, 0, 100));
+  const h = st.hist; const prev = h.length >= 4 ? h[h.length - 4] : h[0];
+  return { v, fam, fit, buy, ana, cx, scouted, trend: prev == null ? 0 : Math.sign(Math.round(v - prev)), prev, label: teLabel(v), mul: 1 + (v - 60) * 0.0012, streak: st.streak };
+}
+function teLabel(v) { return v >= 85 ? 'Taktik sistem kusursuz işliyor' : v >= 70 ? 'Oyuncular planı iyi anlıyor' : v >= 55 ? 'Plan oturmaya başladı' : v >= 40 ? 'Oyuncuların kafası karışık' : 'Takım sahada kaybolmuş durumda'; }
+function teProjected(t, trainKey) {
+  const st = teState(t); const R = staffR(t); const tr = TRAINING[trainKey || t.training || 'normal'];
+  return Math.round((100 - st.fam) * (0.08 + R.a * 0.005) * (tr.tac || 1) * (G.week < PRESEASON ? 1.5 : 1) * 10) / 10;
+}
+function teWeekly() {
+  const t = G.teams[G.userTeam]; if (!t) return; const st = teState(t);
+  const sig = t.formation + '|' + t.mentality; const isig = tacSig(t);
+  if (sig !== st.sig) { const fd = st.sig.split('|')[0] !== t.formation; st.fam *= fd ? 0.62 : 0.85; st.streak = 0; if (fd) pushNews('Diziliş değişikliği: oyuncuların taktik anlaması düştü (' + Math.round(st.fam) + ').'); }
+  else if (isig !== st.isig && st.isig) st.fam = Math.max(20, st.fam - 4);
+  st.fam = Math.min(100, st.fam + teProjected(t)); st.streak++;
+  st.sig = sig; st.isig = isig;
+  st.hist.push(tacEffect(t).v); if (st.hist.length > 12) st.hist.shift();
+}
+// Rakip uyumu: aynı dizilişte uzun seri → rakip analistleri çözümler
+function adaptBonus(opp, user) {
+  if (!user || user.id !== G.userTeam) return 0; const st = teState(user); if (st.streak < 10) return 0;
+  return Math.min(0.025, (st.streak - 10) * 0.0025) * staffR(opp).n / 12;
+}
+function sideMul(t, opp) {
+  if (t.id === G.userTeam) return tacEffect(t).mul;
+  return (1 + (staffR(t).c - 11) * 0.0022) * (1 + adaptBonus(t, opp));
+}
+
+// ---------------------------------------------------------------- MAÇ İÇİ TAVSİYE ve TAKTİKSEL DOKUNUŞLAR
+const TOUCHES = [
+  { k: 'tempo', name: 'Tempoyu artır', ins: { tempo: 1 } }, { k: 'calm', name: 'Oyunu yavaşlat', ins: { tempo: -1 } },
+  { k: 'press', name: 'Önde bas', ins: { press: 1 } }, { k: 'drop', name: 'Presi düşür', ins: { press: -1 } },
+  { k: 'wide', name: 'Kanatları kullan', ins: { width: 1 } }, { k: 'narrow', name: 'İçeriden oyna', ins: { width: -1 } },
+  { k: 'high', name: 'Çizgiyi yükselt', ins: { line: 1 } }, { k: 'deep', name: 'Çizgiyi geri çek', ins: { line: -1 } },
+  { k: 'gkup', name: 'Kaleciyi öne gönder', gk: true },
+];
+function applyTouch(m, sideK, k) {
+  const s = m[sideK]; const T = TOUCHES.find(x => x.k === k); if (!T) return false;
+  if (T.gk) { if (m.minute < 85 && m.half === 2 || m.half === 1) return false; s.gkUp = true; m.calc(s); m.log(m.label(m.minute), 'info', s, s.team.name + ' kalecisini de hücuma gönderdi!'); return true; }
+  m.setTactics(sideK, null, null, T.ins); return true;
+}
+function liveAdvice(m, sideK) {
+  const s = m[sideK], o = m[sideK === 'h' ? 'a' : 'h']; const t = s.team; const a = staffR(t).a; const out = [];
+  const diff = s.goals - o.goals; const min = m.half === 1 ? Math.min(m.minute, 45) : m.minute; const I = s.ins || {};
+  const ok = () => rnd() < 0.55 + a * 0.022; // zayıf yardımcı bazen yanlış/eksik görür
+  if (diff < 0 && min >= 60) { if ((I.tempo || 0) < 1 && ok()) out.push({ k: 'tempo', why: 'Gerideyiz; daha hızlı oynamalıyız.' }); if (s.mentality !== 'att' && ok()) out.push({ ment: 'att', why: 'Zihniyeti hücuma çevirelim.' }); }
+  if (diff < 0 && min >= 85 && !s.gkUp) out.push({ k: 'gkup', why: 'Son dakikalar: kaleciyi de öne gönderelim.' });
+  if (diff > 0 && min >= 70) { if ((I.press || 0) > -1 && ok()) out.push({ k: 'drop', why: 'Öndeyiz; presi düşürüp enerji koruyalım.' }); if ((I.line || 0) > -1 && ok()) out.push({ k: 'deep', why: 'Arkaya top atılmasın; çizgiyi geri çekelim.' }); }
+  const tired = m.active(s).filter(x => x.cond < 62 && x.pos !== 'GK').length;
+  if (tired >= 3 && (I.press || 0) > 0 && ok()) out.push({ k: 'drop', why: tired + ' oyuncu yoruldu; yoğun pres sürdürülemez.' });
+  const tp = s.stats.poss + o.stats.poss; if (tp > 25 && s.stats.poss / tp > 0.6 && s.stats.xg < 0.4 * min / 45 && (I.width || 0) < 1 && ok()) out.push({ k: 'wide', why: 'Topa sahibiz ama pozisyon yok; kanatları açalım.' });
+  if (o.stats.xg > s.stats.xg + 0.8 && (I.line || 0) > 0 && ok()) out.push({ k: 'deep', why: 'Rakip arkamıza sarkıyor; çizgiyi geri çekelim.' });
+  const seen = new Set(); return out.filter(x => { const id = x.k || x.ment; if (seen.has(id)) return false; seen.add(id); return true; }).slice(0, 3);
+}
+
+// ---------------------------------------------------------------- MENAJER KİMLİĞİ (gelişim önceliği)
+const PHILO = {
+  den: { name: 'Dengeli', desc: 'Tüm mevkiler eşit gelişir.', mul: {} },
+  att: { name: 'Hücum futbolu', desc: 'Kanat ve forvetler %15 hızlı, savunmacılar %8 yavaş gelişir.', mul: { W: 1.15, S: 1.15, D: 0.92 } },
+  def: { name: 'Savunma disiplini', desc: 'Savunmacılar ve kaleciler %15 hızlı, forvetler %8 yavaş gelişir.', mul: { D: 1.15, GK: 1.15, S: 0.92 } },
+  you: { name: 'Gençlik projesi', desc: '21 yaş ve altı %18 hızlı, 27 yaş üstü %10 daha hızlı düşüş.', mul: {} },
+};
+function philoOf() { return G.philo || 'den'; }
+function setPhilo(k) { if (!PHILO[k]) return { ok: false }; if (G.philoS === G.season && G.philo) return { ok: false, msg: 'Menajer kimliği sezonda bir kez değiştirilebilir.' }; G.philo = k; G.philoS = G.season; pushNews(G.manager + ' oyun kimliğini "' + PHILO[k].name + '" olarak belirledi.'); return { ok: true }; }
+function philoMul(p, d) {
+  if (!p.team || p.team !== G.userTeam) return 1; const k = philoOf(); const P = PHILO[k];
+  if (k === 'you') return d >= 0 ? (p.age <= 21 ? 1.18 : 1) : (p.age > 27 ? 1.1 : 1);
+  if (d < 0) return 1; return P.mul[PERF_GRP[p.pos]] || 1;
+}
+
+// ---------------------------------------------------------------- HABERLER (Senin için / Dünya / Transfer)
+function worldNews(text, cat) { if (!G) return; const fl = G.flow || 'den'; if (fl === 'sim' && cat !== 'tr') return; G.news.unshift({ s: G.season, w: G.week, text, cat: cat || 'world' }); if (G.news.length > 90) G.news.length = 90; }
+function newsOf(cat) { return G.news.filter(n => (n.cat || 'me') === cat); }
+function setFlow(k) { if (!['sim', 'den', 'wide'].includes(k)) return false; G.flow = k; return true; }
+function expectedRank(L) { return L.teams.slice().sort((a, b) => teamAvgAbility(G.teams[b], 11) + G.teams[b].rep * 0.1 - teamAvgAbility(G.teams[a], 11) - G.teams[a].rep * 0.1); }
+function storyWeekly(w) {
+  const fl = G.flow || 'den'; const wide = fl === 'wide'; const u = G.teams[G.userTeam];
+  if (w === 0) for (const L of G.leagues) {
+    const ex = expectedRank(L); worldNews(L.name + ' sezon önü: favoriler ' + ex.slice(0, 3).map(id => G.teams[id].name).join(', ') + '. Küme düşme adayı: ' + ex.slice(-2).map(id => G.teams[id].name).join(', ') + '.');
+    if (u && L.teams.includes(u.id)) pushNews('Basının sezon önü tahmini: ' + u.name + ' ' + (ex.indexOf(u.id) + 1) + '. sıra. Taktiksel Etkinlik ' + tacEffect(u).v + ' (' + teLabel(tacEffect(u).v).toLocaleLowerCase('tr') + ').');
+  }
+  const lw = SEASON_WEEKS - 1;
+  for (const L of G.leagues) {
+    const tab = sortedTable(L); if (!tab.length || !tab[0].p) continue; const left = Math.max(0, (L.teams.length - 1) * 2 - tab[0].p);
+    if (w === MID_SEASON_DEV) {
+      const sc = L.teams.flatMap(id => G.teams[id].players.map(pid => G.players[pid])).sort((a, b) => b.st.goals - a.st.goals)[0];
+      worldNews(L.name + ' sezon ortası: lider ' + G.teams[tab[0].id].name + ' (' + tab[0].pts + 'p), ' + G.teams[tab[1].id].name + ' ' + (tab[0].pts - tab[1].pts) + ' puan geride.' + (sc ? ' Gol krallığında ' + pname(sc) + ' (' + sc.st.goals + ').' : ''));
+      if (u && L.teams.includes(u.id)) { const pos = tab.findIndex(r => r.id === u.id) + 1; const b = board(); pushNews('Sezon ortası karnesi: ' + pos + '. sıra, hedef en kötü ' + b.pos + '. · ' + (pos <= b.pos ? 'Yönetim memnun.' : 'Yönetim ikinci yarıdan reaksiyon bekliyor.')); }
+    }
+    if (left > 0 && left <= 18 && w % 2 === 0) {
+      const gap = tab[0].pts - tab[1].pts; if (gap <= 3 * Math.max(1, left / 6) && (wide || left <= 9)) worldNews(L.name + ' şampiyonluk yarışı: ' + G.teams[tab[0].id].name + ' ile ' + G.teams[tab[1].id].name + ' arasında ' + gap + ' puan, ' + Math.ceil(left) + ' maç kaldı.');
+      const n = tab.length; const safe = tab[n - 4], drop = tab[n - 3]; if (safe && drop && safe.pts - drop.pts <= 3 && (wide || left <= 9)) worldNews(L.name + ' düşme hattı: ' + G.teams[drop.id].name + ' ile güvenli bölgedeki ' + G.teams[safe.id].name + ' arasında ' + (safe.pts - drop.pts) + ' puan.');
+    }
+  }
+  // iş spekülasyonları
+  if (u && G.phase === 'season' && w >= 6) {
+    const b = board(); const L = leagueOf(u.id); const pos = sortedTable(L).findIndex(r => r.id === u.id) + 1;
+    if ((b.conf == null ? 60 : b.conf) < 35 && w % 3 === 0) pushNews('Kulis: ' + u.name + ' yönetiminin ' + G.manager + ' için alternatif isimleri araştırdığı konuşuluyor.');
+    else if (pos <= Math.max(1, b.pos - 3) && w % 7 === 0) { const big = Object.values(G.teams).filter(t => t.tier === 1 && t.rep > u.rep + 6 && t.id !== u.id); if (big.length) pushNews('Spekülasyon: ' + pick(big).name + ' yönetimi, menajer ' + G.manager + ' ile ilgileniyor.'); }
+  }
+  aiCoachChanges(w);
+}
+// Yapay zekâ kulüplerinde hoca değişimleri
+function aiCoachChanges(w) {
+  if (w < 10 || w > SEASON_WEEKS - 3) return; G.sacked = G.sacked && G.sacked.s === G.season ? G.sacked : { s: G.season, ids: [] };
+  if (G.sacked.ids.length >= 8 || rnd() > 0.35) return;
+  const cands = [];
+  for (const L of G.leagues) { const ex = expectedRank(L); const tab = sortedTable(L);
+    tab.forEach((r, i) => { const t = G.teams[r.id]; if (t.id === G.userTeam || G.sacked.ids.includes(t.id)) return; const d = i - ex.indexOf(t.id); if (d >= 6) cands.push([t, d]); }); }
+  if (!cands.length) return; const [t] = wpick(cands, c => c[1] - 5);
+  if (rnd() > 0.45) { if (G.flow === 'wide' || rnd() < 0.5) worldNews('Kulis: ' + t.name + ' teknik direktörü ' + (staffOf(t).c || '') + ' için koltuk sallanıyor.'); return; }
+  const s = staffOf(t); const old = s.c; G.coachPool = G.coachPool || [];
+  const pool = G.coachPool.filter(c => c.from !== t.id); const nw = pool.length && rnd() < 0.7 ? pool.splice(pool.indexOf(pick(pool)), 1)[0] : null;
+  if (nw) G.coachPool.splice(G.coachPool.indexOf(nw), 1);
+  if (old) G.coachPool.push({ name: old, from: t.id, r: staffR(t).c });
+  s.c = nw ? nw.name : ((s.a && s.a[0]) || null); staffR(t).c = nw ? nw.r : clamp(staffR(t).a - 1, 4, 18);
+  G.sacked.ids.push(t.id);
+  worldNews(t.name + ' teknik direktörü ' + (old || 'teknik direktör') + ' ile yollarını ayırdı. ' + (nw ? 'Yeni hoca: ' + nw.name + '.' : 'Takımı geçici olarak ' + (s.c ? s.c : 'yardımcı antrenör') + ' çalıştıracak.'));
+}
+
+// ---------------------------------------------------------------- KAPANIŞ GÜNÜ, TEMSİLCİ TEKLİFLERİ, SÖYLENTİLER
+function deadlineDay() { return G.week === WIN_SUMMER_END || G.week === WIN_WINTER[1]; }
+function agentWeekly() {
+  if (!windowOpen()) { G.agents = []; return; }
+  const u = G.teams[G.userTeam]; if (!u) return; const avg = teamAvgAbility(u, 11);
+  G.agents = (G.agents || []).filter(a => a.week >= G.week - 2 && G.players[a.pid] && G.players[a.pid].team !== u.id);
+  const n = deadlineDay() ? 5 : 2;
+  const pool = Object.values(G.players).filter(p => p.team !== u.id && (!p.team || p.listed || p.wantsOut || (p.contract <= 1 && rnd() < 0.2)) && Math.abs(ability(p) - avg) <= 7 && valueOf(p) <= Math.max(u.transferBudget * 1.3, 2e6) && !G.agents.some(a => a.pid === p.id));
+  for (let i = 0; i < n && pool.length; i++) { const p = pool.splice(ri(0, pool.length - 1), 1)[0];
+    const fee = p.team ? roundMoney(askingPrice(p) * rf(0.88, 1.02)) : 0;
+    G.agents.unshift({ pid: p.id, fee, week: G.week, text: (p.team ? 'Temsilci önerisi: ' + pname(p) + ' (' + G.teams[p.team].name + '). Kulübü ~' + fmtMoney(fee) + ' bedelle bırakmaya hazır.' : 'Temsilci önerisi: serbest oyuncu ' + pname(p) + ' kulübünüzle görüşmek istiyor.') + (deadlineDay() ? ' (Kapanış günü!)' : '') });
+  }
+  G.agents.length = Math.min(G.agents.length, 10);
+  // söylentiler
+  if (G.flow !== 'sim') { const big = Object.values(G.teams).filter(t => t.tier === 1 && t.rep >= 78); G.rumors = (G.rumors || []).filter(r => r.w >= G.week - 3);
+    const stars = Object.values(G.players).filter(p => p.team && p.team !== G.userTeam && (p.wantsOut || p.listed || valueOf(p) > 30e6) && rnd() < 0.05).slice(0, deadlineDay() ? 4 : 2);
+    for (const p of stars) { const to = pick(big.filter(t => t.id !== p.team)); if (to) G.rumors.unshift({ w: G.week, pid: p.id, to: to.id, text: to.name + ', ' + pname(p) + ' (' + G.teams[p.team].name + ') için harekete geçti iddiası.' }); }
+    G.rumors.length = Math.min(G.rumors.length, 8); }
+}
+
+// ---------------------------------------------------------------- KUPA KURASI TÖRENİ
+function drawPending() { return G.drawShow || null; }
+function drawDone() { G.drawShow = null; }
+
+// ---------------------------------------------------------------- KULÜP ve TURNUVA BİLGİLERİ
+function clubInfo(tid) {
+  const t = G.teams[tid]; if (!t) return null; const sq = t.players.map(id => G.players[id]);
+  const L = leagueOf(tid); const pos = L ? sortedTable(L).findIndex(r => r.id === tid) + 1 : null;
+  const scorers = sq.filter(p => p.st.goals).sort((a, b) => b.st.goals - a.st.goals).slice(0, 3);
+  const perf = sq.filter(p => p.st.rN >= 3).sort((a, b) => avgRating(b) - avgRating(a)).slice(0, 3);
+  const tr = (G.transfers || []).filter(x => x.to === tid || x.from === tid).slice(0, 6);
+  const news = G.news.filter(n => n.text.includes(t.name)).slice(0, 5);
+  return { t, L, pos, coach: coachName(t), scorers, perf, tr, news, value: sq.reduce((a, p) => a + valueOf(p), 0), avgAge: sq.reduce((a, p) => a + p.age, 0) / Math.max(1, sq.length) };
+}
+function statLeaders(L) {
+  const ps = L.teams.flatMap(id => G.teams[id].players.map(pid => G.players[pid]));
+  const minApps = Math.max(3, Math.floor((L.table[L.teams[0]] || { p: 0 }).p * 0.4));
+  return {
+    goals: ps.filter(p => p.st.goals).sort((a, b) => b.st.goals - a.st.goals).slice(0, 5),
+    assists: ps.filter(p => p.st.assists).sort((a, b) => b.st.assists - a.st.assists).slice(0, 5),
+    rating: ps.filter(p => p.st.rN >= minApps).sort((a, b) => avgRating(b) - avgRating(a)).slice(0, 5),
+    motm: ps.filter(p => p.st.motm).sort((a, b) => b.st.motm - a.st.motm).slice(0, 5),
+  };
+}
+function teamOfWeek(L) {
+  const wk = Math.max(...L.teams.flatMap(id => G.teams[id].players.map(pid => (G.players[pid].lastR || { w: -1 }).w)));
+  if (wk < 0) return null;
+  const ps = L.teams.flatMap(id => G.teams[id].players.map(pid => G.players[pid])).filter(p => p.lastR && p.lastR.w === wk && p.lastR.s === G.season);
+  const need = { GK: 1, D: 4, M: 3, A: 3 }; const grp = p => p.pos === 'GK' ? 'GK' : POS_GROUP[p.pos] === 'D' ? 'D' : ['DM', 'MC', 'MR', 'ML'].includes(p.pos) ? 'M' : 'A';
+  const out = []; for (const g in need) out.push(...ps.filter(p => grp(p) === g).sort((a, b) => b.lastR.r - a.lastR.r).slice(0, need[g]));
+  return { week: wk, xi: out };
+}
+
+// ---------------------------------------------------------------- GÖZLEMCİ ARTI/EKSİ
+function prosCons(p) {
+  const u = G.teams[G.userTeam]; const pros = [], cons = []; if (!u || !p) return { pros, cons };
+  const slots = FORMATIONS[u.formation].slots; let best = null;
+  slots.forEach((s, i) => { const r = roleOf(s, teamRoles(u)[i]); const f = roleFit(p, r) * familiarity(p.pos, s); if (!best || f > best.f) best = { f, s, r }; });
+  if (best) (best.f >= 0.6 ? pros : best.f < 0.42 ? cons : pros).push('Taktik uyum: ' + POS_TR[best.s] + ' / ' + best.r.name + ' — ' + roleFitLabel(best.f).toLocaleLowerCase('tr') + (best.f < 0.42 ? ' (Taktiksel Etkinlik düşer)' : ''));
+  if (p.age <= 21 && p.pot - ability(p) >= 8) pros.push('Gelişime açık (potansiyel ' + p.pot + ')');
+  if (p.age >= 31) cons.push('Yaş ' + p.age + ': düşüş başlayabilir');
+  if (p.team && p.contract <= 1) pros.push('Sözleşmesi bitiyor: bedel düşük / ön sözleşme şansı');
+  if (p.sellOn && p.team !== G.userTeam) cons.push('Eski kulübüne satıştan %' + Math.round(p.sellOn.pct * 100) + ' pay borcu var: kulübü daha yüksek bedel ister');
+  if (p.injLen >= 6) cons.push('Yakın zamanda uzun sakatlık geçirdi');
+  if ((p.a.workrate + p.a.decisions) / 2 >= 14) pros.push('Taktik zekâsı yüksek: karmaşık planları kaldırır');
+  if ((p.a.workrate + p.a.decisions) / 2 <= 8) cons.push('Taktik disiplini zayıf: karmaşık planlarda zorlanır');
+  if (p.wantsOut) pros.push('Kulübünden ayrılmak istiyor');
+  return { pros, cons };
+}
 
 // ---------------------------------------------------------------- KAYIT
 function serialize() {
@@ -2538,6 +2859,7 @@ Object.assign(CM, {
   rnd, ri, newGame, setUserTeam, makeFixtures, sortedTable, leagueOf, userFixture, autoSelect, validateLineup,
   teamStrength, teamAvgAbility, posRating, slotRating, familiarity, ability, valueOf, avgRating, fmtMoney, pname, sname,
   Match, develop, prepareUserMatch, playWeek, applyMatch, windowOpen, windowName, askingPrice, bidForPlayer, contractDemand,
+  STAFF_ALL, STAFF_EFFECT, staffR, staffWord, staffList, staffMarket, hireStaff, staffWageBill, MOVES, movesFor, moveMul, setMove, movesOf, teState, tacComplexity, tacEffect, teLabel, teProjected, teWeekly, adaptBonus, TOUCHES, applyTouch, liveAdvice, PHILO, philoOf, setPhilo, worldNews, newsOf, setFlow, storyWeekly, deadlineDay, agentWeekly, drawPending, drawDone, clubInfo, statLeaders, teamOfWeek, prosCons,
   offerContract, sellToOffer, staffOf, coachName, takeOverCoach, negKey, STAFF_ROLES, acceptSellerCounter, sellerCounter, processPendingSales, perfIndex, perfLabel, counterOffer, counterLeft, COUNTER_MAX, roundMoney, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, scoutReport, applyScoutPlan, MATCH_PLAN, matchPlanOf, setMatchPlan, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
   willingToJoin, preEligible, settlePreContracts, aiPreContracts, swapWorth, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
   CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,

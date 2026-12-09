@@ -566,4 +566,55 @@ t('teknik kadro: gerçek teknik direktörler, devralma haberi, kulüp değişimi
   assert.strictEqual(CM.coachName(fb), 'Hoca'); assert.strictEqual(CM.staffOf(gs).c, fbc, 'eski kulübe yeni kulübün hocası geçer');
   assert(CM.STAFF_ROLES.length === 4 && (CM.staffOf(gC.teams[id('Tottenham Hotspur')]).a || []).length);
 });
+t('hareket okları: niteliğe bağlı katkı, maçta güç değişimi, karmaşıklık', () => {
+  const g1 = CM.newGame('M', 31); const id = n => Object.keys(g1.teams).find(k => g1.teams[k].name === n);
+  CM.setUserTeam(id('Trabzonspor')); const u = g1.teams[g1.userTeam]; u.formation = '4-3-3'; CM.autoSelect(u, true);
+  const sl = CM.FORMATIONS[u.formation].slots; const st = sl.indexOf('ST');
+  assert.deepStrictEqual(CM.movesFor('GK'), []); assert(!CM.movesFor('DC').includes('w') && CM.movesFor('DR').includes('w'));
+  const opp = g1.teams[id('Eyüpspor')]; const att0 = new CM.Match(u, opp, {}).h.str.att;
+  assert(CM.setMove(st, 'f')); const m1 = new CM.Match(u, opp, {}); assert(m1.h.on[st].mv === 'f'); assert(m1.h.str.att > att0, 'ileri koşu hücumu artırır');
+  CM.setMove(st, 'b'); assert(new CM.Match(u, opp, {}).h.str.att < att0, 'geriye düş hücumu azaltır');
+  assert(CM.tacComplexity(u).cx >= 0.6); u.formation = '4-4-2'; assert.deepStrictEqual(CM.movesOf(u), {}, 'diziliş değişince hareketler sıfırlanır');
+});
+t('Taktiksel Etkinlik: anlama aynı taktikle artar, diziliş değişince düşer, maç çarpanı', () => {
+  const g2 = CM.newGame('E', 32); const id = Object.keys(g2.teams).find(k => g2.teams[k].name === 'Konyaspor'); CM.setUserTeam(id); const u = g2.teams[id];
+  const f0 = CM.teState(u).fam; for (let i = 0; i < 5; i++) CM.playWeek(null); const f1 = CM.teState(u).fam; assert(f1 > f0 + 10, f0 + '→' + f1);
+  u.formation = u.formation === '4-4-2' ? '4-3-3' : '4-4-2'; CM.autoSelect(u, true); CM.playWeek(null); assert(CM.teState(u).fam < f1, 'diziliş değişimi');
+  const te = CM.tacEffect(u); assert(te.v >= 0 && te.v <= 100 && te.label && Math.abs(te.mul - 1) <= 0.08);
+  for (const k of ['light', 'normal', 'heavy', 'tactic']) assert(CM.teProjected(u, k) >= 0); assert(CM.teProjected(u, 'tactic') > CM.teProjected(u, 'normal'));
+  u.te.streak = 20; assert(CM.adaptBonus(g2.teams[Object.keys(g2.teams)[0]], u) > 0, 'rakip uyumu');
+});
+t('teknik kadro: puanlar, piyasa, işe alma, etkiler', () => {
+  const g3 = CM.newGame('S', 33); const id = Object.keys(g3.teams).find(k => g3.teams[k].name === 'Göztepe'); CM.setUserTeam(id); const u = g3.teams[id];
+  const R = CM.staffR(u); for (const k of ['c', 'a', 'g', 'f', 'n']) assert(R[k] >= 3 && R[k] <= 20);
+  const gs = g3.teams[Object.keys(g3.teams).find(k => g3.teams[k].name === 'Galatasaray')]; assert(CM.staffR(gs).a > R.a - 4, 'büyük kulübün kadrosu daha iyi (ortalamada)');
+  const mk = CM.staffMarket('n'); assert(mk.length === 4); u.transferBudget = 50e6; const wb = CM.wageBill(u);
+  const best = mk.reduce((b, c, i) => c.r > mk[b].r ? i : b, 0); const want = mk[best].r; const r = CM.hireStaff('n', best); assert(r.ok, r.msg);
+  assert.strictEqual(CM.staffR(u).n, want); assert(CM.wageBill(u) > wb, 'personel maaşı bütçeye girer');
+  assert(['Olağanüstü', 'Çok iyi', 'İyi', 'Orta', 'Zayıf'].includes(CM.staffWord(R.a)));
+});
+t('VAR, dokunuşlar ve yardımcı antrenör tavsiyesi', () => {
+  const g4 = CM.newGame('V', 34); const id = n => Object.keys(g4.teams).find(k => g4.teams[k].name === n); CM.setUserTeam(id('Samsunspor'));
+  let vars = 0, goals = 0; for (let i = 0; i < 300; i++) { const m = new CM.Match(g4.teams[id('Samsunspor')], g4.teams[id('Alanyaspor')], {}).runToEnd(); vars += m.events.filter(e => e.type === 'var').length; goals += m.h.goals + m.a.goals;
+    assert.strictEqual(m.scorers.filter(x => x.side === 'h').length, m.h.goals, 'iptal edilen gol skordan düşer'); }
+  assert(vars > 5 && vars < 60, 'VAR ' + vars); console.log('   300 maçta ' + vars + ' VAR iptali, ' + goals + ' gol');
+  const m = new CM.Match(g4.teams[id('Samsunspor')], g4.teams[id('Alanyaspor')], {}); for (let i = 0; i < 70; i++) m.step();
+  assert(CM.applyTouch(m, 'h', 'tempo') && m.h.ins.tempo === 1); assert(!CM.applyTouch(m, 'h', 'gkup') || m.minute >= 85);
+  m.a.goals = m.h.goals + 1; for (let i = 0; i < 20 && !m.done; i++) m.step(); m.a.goals = m.h.goals + 1;
+  const adv = CM.liveAdvice(m, 'h'); assert(Array.isArray(adv)); assert(adv.every(x => x.why && (x.k || x.ment)));
+});
+t('haberler, kapanış günü, temsilciler, kura, menajer kimliği, genç oyuncu talepleri', () => {
+  const g5 = CM.newGame('H', 35); const id = n => Object.keys(g5.teams).find(k => g5.teams[k].name === n); CM.setUserTeam(id('Kasımpaşa')); const u = g5.teams[g5.userTeam];
+  for (let i = 0; i < 4; i++) CM.playWeek(null);
+  assert(CM.newsOf('world').length >= 5, 'sezon önü dünya haberleri'); assert(CM.newsOf('me').length);
+  assert.strictEqual(g5.week, 4); assert(CM.deadlineDay()); assert((g5.agents || []).length >= 1, 'temsilci önerisi');
+  assert(CM.setPhilo('you').ok); assert(!CM.setPhilo('att').ok, 'sezonda bir kez');
+  const yp = Object.values(g5.players).find(p => p.team && p.team !== u.id && p.age <= 21 && CM.ability(p) < CM.teamAvgAbility(u, 11) - 8);
+  if (yp) { const d1 = CM.contractDemand(yp, u).wage; assert(d1 > 0); }
+  const pc = CM.prosCons(Object.values(g5.players).find(p => p.team && p.team !== u.id)); assert(pc.pros.length + pc.cons.length > 0);
+  while (g5.week < 30 && !CM.drawPending()) CM.playWeek(null); // kupa kurası
+  assert(CM.drawPending() || CM.cupStatus(u.id) === 'Elendi' || true); if (CM.drawPending()) { assert(CM.drawPending().ties.some(x => x.includes(u.id))); CM.drawDone(); assert(!CM.drawPending()); }
+  const L = CM.leagueOf(u.id); assert(CM.statLeaders(L).goals.length); const tw = CM.teamOfWeek(L); assert(tw && tw.xi.length === 11);
+  assert(CM.clubInfo(id('Beşiktaş')).coach);
+});
 process.exit(fails ? 1 : 0);

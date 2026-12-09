@@ -89,6 +89,64 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Rakip yapay zekâ**: favori takımlar önde basar, zayıf takımlar derin blok kurar; 68'den sonra gerideyse hücuma, 80'den sonra 1 farkla öndeyse savunmaya geçer.
 - **Maç içi görselleştirme**: canlı maçta 5 dakikalık momentum grafiği (taktik/oyuncu değişikliği ve gol işaretleriyle), topla oynama, xG, şut, top kapma. Maç sonunda "Maçın akışı", atak bölgeleri (sol/orta/sağ) ve her taktik değişikliğinin öncesi/sonrası etkisi.
 
+### Oyuncu hareketleri (oklar)
+- Taktik tahtasında mevkiye dokunup **Hareket** seçilir. Seçenekler: ileri koşu, serbest dolaş, içe kat (yalnız kanat), çizgiye aç (yalnız kanat) ve geriye düş. Kalecide hareket yok. Seçilen hareket sahada okla gösterilir.
+- Her hareket oyuncunun savunma, orta saha ve hücum katkısını değiştirir; örneğin ileri koşu ×[0,90; 1; 1,12]. Kazanç, hareketi besleyen niteliklere göre ölçeklenir (ileri koşuda hız ve çalışkanlık). Bedel sabittir. Hareketler yorgunluğu da etkiler.
+- Diziliş değişince hareketler sıfırlanır. Maç içinde mevki değiştiren oyuncunun hareketi kalkar.
+
+### Taktiksel Etkinlik
+Taktiksel Etkinlik 0-100 arası bir puandır ve dört göstergenin ağırlıklı toplamından çıkar:
+
+| Gösterge | Ağırlık | Ne ölçer |
+|---|---|---|
+| Anlama | 0,35 | Aynı diziliş ve zihniyetle her hafta artar. Artış yardımcı antrenör ve "Taktik ağırlıklı" antrenmanla (×1,7) hızlanır, hazırlık döneminde ×1,5'tir. Diziliş değişince ×0,62, zihniyet değişince ×0,85 olur; talimat değişikliği −4 getirir; yeni sezonda ×0,85 olur. |
+| Yeterlilik | 0,25 | İlk 11'in rol ve mevki uyumu |
+| Benimseme | 0,20 | Soyunma odası morali |
+| Rakip analizi | 0,20 | Analist puanı; o hafta Rakip analizi ekranına bakmak +22 ekler |
+
+- **Karmaşıklık**: talimat sayısı, varsayılan dışı roller (×0,5), hareketler (×0,6) ve maç planı (×0,5) toplanır. Kapasite ilk 11'in karar, pozisyon alma ve vizyon ortalamasından hesaplanır. Kapasiteyi aşan her birim etkinlikten 7 puan düşer.
+- **Maç etkisi**: takım gücü × (1 + (TE − 60) × 0,0012). Bu yaklaşık −7% ile +5% arasındadır.
+- **Rakip uyumu**: 10 haftadan uzun süre aynı diziliş oynanırsa rakip analistler tarzı çözer ve rakibe %2,5'e kadar bonus verir.
+- **Gösterildiği yerler**: Taktik ve Antrenman ekranları (4 hafta önceki değere göre trend oku, antrenman başına tahmini anlama artışı), maç öncesi ekranı, rakip analizi notları, basın toplantısı (TE < 45 ya da ≥ 80 olunca taktik sorusu), transfer haberleri ("sisteme uyum") ve oyuncu sayfasındaki gözlemci raporu (artı/eksi).
+
+### Maç içi
+- **Taktiksel dokunuşlar**: oyun durmadan tek dokunuşla tempo, pres, genişlik ve savunma çizgisi değiştirilir. 85. dakikadan sonra kaleci öne gönderilebilir.
+- **Yardımcı antrenör tavsiyesi**: yalnız uygulanabilir öneriler gösterilir ve "Uygula" ile hemen devreye girer. Önerilerin isabeti yardımcı antrenörün puanına bağlıdır.
+- **VAR**: atılan gollerin yaklaşık %3,5'i bir sonraki dakikada VAR ile iptal edilir. Gol önce skora yazılır, sonra skordan düşer.
+
+### Teknik kadro (puanlar ve piyasa)
+Her kulübün teknik direktörü, yardımcı antrenörü, kaleci antrenörü, kondisyoneri ve analisti için 1-20 arası bir puanı vardır. Puan kulüp itibarından tahmin edilir. Yönetim ekranında sayı ya da kelime gösterimi seçilebilir.
+
+| Personel | Etkisi |
+|---|---|
+| Teknik direktör | Yapay zekâ kulüplerinde ±%2 takım gücü |
+| Yardımcı antrenör | Anlama hızı ve tavsiye isabeti |
+| Kaleci antrenörü | Kalecilerin gelişimi (×0,8–1,3) ve kurtarışlar (±%3) |
+| Kondisyoner | Haftalık toparlanma ±5 ve sakatlık süresi |
+| Analist | Rakip analizi göstergesi |
+
+- **Piyasa**: personel piyasası 6 haftada bir yenilenir; adaylar kurgusaldır. Yeni personelin maaşı maaş giderine eklenir. Eski personele 8 haftalık maaş tutarında tazminat ödenir.
+- **Hoca değişimleri**: beklentisinin 6 ya da daha fazla sıra gerisinde kalan yapay zekâ kulübü hocasını kovabilir. Kovulan hocalar havuza girer ve başka kulüplere gider.
+
+### Menajer kimliği
+Dengeli, Hücum futbolu, Savunma disiplini ya da Gençlik projesi seçilebilir. Seçim, kulübünüzdeki oyuncuların mevkiye ve yaşa göre gelişim hızını değiştirir ve sezonda bir kez değiştirilebilir.
+
+### Haberler ve dünya
+- **Sekmeler**: Senin için, Dünya ve Transferler.
+- **Sezon olayları**: sezon önü tahmini, sezon ortası karnesi, şampiyonluk ve küme düşme yarışları, kulis/iş spekülasyonları, hoca kovulmaları ve büyük transferler.
+- **Haber akışı**: Basitleştirilmiş (yalnız kulübünüz ve transferler), Dengeli ya da Geniş özet.
+- **Kulüp sayfası**: teknik direktör, kadro değeri, gol kralları, en yüksek performans, son transferler ve haberler. Puan tablosundan, maç öncesinden ya da rakip analizinden açılır.
+- **Lig ekranı**: istatistik liderleri (gol, asist, ortalama puan, maçın oyuncusu) ve Haftanın Takımı (4-3-3).
+
+### Transfer dönemi
+- **Kapanış günü**: her pencerenin son haftası (yaz: 5. hafta, kış: 23. hafta). Yapay zekâ alımları ve size gelen teklifler iki katına çıkar.
+- **Temsilci önerileri**: pencere boyunca gelir, kapanış gününde 5'e çıkar. Transfer → Temsilciler sekmesinde söylentiler ve sezonun büyük transferleriyle birlikte görünür.
+- **Satıştan pay borcu**: eski kulübüne satıştan pay borcu olan oyuncunun kulübü daha yüksek bonservis ister (+pay × 0,6). Bu durum gözlemci raporunda görünür.
+- **Genç oyuncular (≤23)**: forma şansına bakar. Yedek kalacağı kulüpten %25 fazla maaş ister; ilk 11'de oynadığı kulübünü yedeklik için bırakmaz. 19 yaş ve altının maaş talebi %15 düşüktür.
+
+### Kupa kurası
+Türkiye Kupası turlarında kullanıcının takımı kuradaysa ana ekranda kura kartı çıkar. Eşleşmeler tek tek ya da topluca açılır.
+
 ## Maaşlar ve nakit akışı
 - Transfer bütçesi kulübün **kasasıdır**. Maaşlar her hafta kasadan düşer; maaş bütçesi yalnızca yönetimin izin verdiği üst sınırdır.
 - **Yayın ve ticari gelir** (haftalık): itibarla artan pay + ligin eşit dağıtılan havuzu. Ligdeki medyan maaş/gelir oranı ≈ %60; Real Madrid, Barcelona, Galatasaray gibi yüksek bordrolu kulüpler başlangıçta zararda.
