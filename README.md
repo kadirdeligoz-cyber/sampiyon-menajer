@@ -18,6 +18,7 @@ npm install
 node build.js
 node tests/core.test.js
 node tests/e2e.js
+node tests/balance.js 2 2500   # 2 sezon otomatik simülasyon + 2.500 maçlık kontrollü deneyler (sezon=0 ise yalnız deneyler)
 ```
 
 ## Tasarım kararları
@@ -84,7 +85,7 @@ GitHub Pages açıksa: https://kadirdeligoz-cyber.github.io/sampiyon-menajer/ (k
 - **Yönetimin güveni (0-100)**: hedefe göre sıralama (8. haftadan itibaren haftalık), finansal disiplin (eksi bütçe, maaş aşımı), taraftar, kupalar; sezon sonunda hedef sonucu. Sezon sonunda 25 altı → kovulma (küme düşme ve üst üste 2 hedef kaçırma kuralları devam eder). 75 üstü → güven primi. Talepler: ek transfer bütçesi (güven ≥ 65, sezonda bir), stadyum genişletme (güven ≥ 55).
 
 ## Taktik
-- **Takım talimatları** (her biri 3 kademe): pres, tempo, genişlik, savunma çizgisi. Maç motoru bunları top kapma, kontra atak, kanat payı, pozisyon kalitesi, ofsayt/arkaya top riski ve kondisyon tüketimi olarak işler. Taktik ekranında "Taktik profili" kartı ayarın beklenen etkisini (topa sahip olma, atak sayısı, kanat kullanımı, yorgunluk, savunma riski) gösterir.
+- **Takım talimatları** (her biri 3 kademe): pres, tempo, genişlik, savunma çizgisi, kanat koşuları, uzaktan şut. Maç motoru bunları top kapma, kontra atak, kanat payı, pozisyon kalitesi, ofsayt/arkaya top riski ve kondisyon tüketimi olarak işler. Taktik ekranında "Taktik profili" kartı ayarın beklenen etkisini (topa sahip olma, atak sayısı, kanat kullanımı, yorgunluk, savunma riski) gösterir.
 - **Oyuncu rolleri**: her mevkide 2-4 rol (örn. bek / hücum beki, ön libero / oyun kurucu, kanat / ters kanat, hedef forvet / sahte 9). Rol uygunluğu oyuncunun anahtar özelliklerine göre hesaplanır; düşük uygunlukta rol kazanımı azalır.
 - **Rakip yapay zekâ**: favori takımlar önde basar, zayıf takımlar derin blok kurar; 68'den sonra gerideyse hücuma, 80'den sonra 1 farkla öndeyse savunmaya geçer.
 - **Maç içi görselleştirme**: canlı maçta 5 dakikalık momentum grafiği (taktik/oyuncu değişikliği ve gol işaretleriyle), topla oynama, xG, şut, top kapma. Maç sonunda "Maçın akışı", atak bölgeleri (sol/orta/sağ) ve her taktik değişikliğinin öncesi/sonrası etkisi.
@@ -105,9 +106,52 @@ Taktiksel Etkinlik 0-100 arası bir puandır ve dört göstergenin ağırlıklı
 | Rakip analizi | 0,20 | Analist puanı; o hafta Rakip analizi ekranına bakmak +22 ekler |
 
 - **Karmaşıklık**: talimat sayısı, varsayılan dışı roller (×0,5), hareketler (×0,6) ve maç planı (×0,5) toplanır. Kapasite ilk 11'in karar, pozisyon alma ve vizyon ortalamasından hesaplanır. Kapasiteyi aşan her birim etkinlikten 7 puan düşer.
-- **Maç etkisi**: takım gücü × (1 + (TE − 60) × 0,0012). Bu yaklaşık −7% ile +5% arasındadır.
+- **Maç etkisi**: takım gücü × (1 + (TE − 60) × 0,002). Bu yaklaşık −12% ile +8% arasındadır (denge testiyle 0,0012'den yükseltildi).
 - **Rakip uyumu**: 10 haftadan uzun süre aynı diziliş oynanırsa rakip analistler tarzı çözer ve rakibe %2,5'e kadar bonus verir.
 - **Gösterildiği yerler**: Taktik ve Antrenman ekranları (4 hafta önceki değere göre trend oku, antrenman başına tahmini anlama artışı), maç öncesi ekranı, rakip analizi notları, basın toplantısı (TE < 45 ya da ≥ 80 olunca taktik sorusu), transfer haberleri ("sisteme uyum") ve oyuncu sayfasındaki gözlemci raporu (artı/eksi).
+
+### Kanat koşuları ve uzaktan şut
+- **Kanat koşuları** (Ayağa / Karışık / Arkaya): "Arkaya" seçilince kanat oyuncularının (kanat yoksa bek/kanat bekinin) hızı merkez atakların pozisyon kalitesini artırır. Etki rakip savunma çizgisi öndeyse ×2,4, derindeyse ×0,3 olur. Bedeli var: ofsayt riski taban %4'tür (karar niteliği düşürür, rakip çizgisi öndeyse ×1,4), kanatlar ×1,07 yorulur, ortalarda karşı kanat oyuncusu arka direğe girer. "Ayağa" seçilince orta saha katkısı artar, kanat atakları zayıflar.
+- **Uzaktan şut** (Az / Normal / Sık): sonuçsuz kalan atakta uzaktan deneme olasılığı taban %20'dir. "Sık" ×1,5 yapar, derin bloka karşı ×1,5 daha ekler ve erken şut denemesini açar. "Az" ×0,25 yapar ve sabırlı oyunla pozisyon şansını ×1,1 artırır. Uzaktan şut kalitesini teknik, bitiricilik ve soğukkanlılık belirler. Mevki ağırlığı en yüksek olanlar 10 numara ve merkez orta sahadır. İsabet ve gol olasılıkları düşüktür (yaklaşık %3 dönüşüm).
+- **Yardımcı antrenör ve dokunuşlar**: rakip çizgisi önde ve kanat hızı ≥ 13 ise "Arkaya koş" önerilir. Rakip derinde ve xG düşükse "Uzaktan dene", 4'ten fazla ofsayt varsa "Ayağa oyna" önerilir.
+
+### Denge testi
+Ana menüde ya da oyun içi menüde **Denge testi** bulunur. Test 1-3 sezonu ayrı bir dünyada tek tuşla otomatik oynatır. Mevcut kariyer yedeklenir ve test bitince ya da durdurulunca geri yüklenir; test sırasında kayıt yapılmaz. Kullanıcı kulübü otomatik pilottadır: kadroyu otomatik seçer ve kilit oyuncuların sözleşmesini uzatır.
+
+| Ölçüt | Hedef | Ölçülen (2-3 sezon, 3 tohum) |
+|---|---|---|
+| Gol/maç | 2,5–2,95 | 2,71–2,80 |
+| Ev sahibi galibiyeti % | 42–48 | 45–47 |
+| Beraberlik % | 22–29 | 23–25 |
+| Uzaktan şut payı % | 20–38 | 21 |
+| Uzaktan gol payı % | 5–14 | 6 |
+| VAR iptali / 100 maç | 2–15 | ~11 |
+| Spearman (beklenen ↔ gerçek sıra) | 0,60–0,88 | 0,75–0,83 |
+| Hoca puanı ↔ beklenti üstü (r) | 0,02–0,35 | −0,02 … 0,27 (gürültülü) |
+
+Hedef aralıklar Avrupa liglerinin uzun dönem ortalamalarına göre yaklaşıktır (tahmini).
+
+Bu turda ayarlanan katsayılar:
+
+| Katsayı | Önce | Sonra |
+|---|---|---|
+| Ev sahibi avantajı | 1,04 | 1,075 |
+| TE çarpanı | 0,0012 | 0,002 |
+| Yapay zekâ hoca etkisi (puan başına) | 0,0022 | 0,0035 |
+| Uzaktan şut tabanı | 0,07 | 0,20 |
+
+**Kontrollü deneyler** (`tests/balance.js`): Samsunspor (4-3-3) ile Göztepe karşılaşır, maçlar iç saha ve deplasman olarak dönüşümlü oynanır. Tablodaki fark maç başı puandır; parantez içinde xG farkı verilir. Puan farkının standart hatası ≈ ±0,04'tür; bu yüzden puan farkları %95 güvenle ±0,07 içinde gürültüdür ve xG farkı daha güvenilir göstergedir.
+
+| Karşılaştırma | Fark |
+|---|---|
+| Hoca 18 vs 5 | +0,08 (+0,13) |
+| Taktiksel etkinlik 95 vs 25 | +0,07 (+0,11) |
+| Arkaya koşu, rakip çizgisi önde | +0,03 (+0,07) |
+| Arkaya koşu, rakip derin | +0,06 (0,00) |
+| Uzaktan sık, rakip derin | +0,07 (+0,09) |
+| Uzaktan sık, rakip normal | +0,05 (+0,01) |
+
+Sonuç: xG'ye göre arkaya koşu yalnız önde savunma çizgisine, sık uzaktan şut yalnız derin bloka karşı kazanç sağlar; hiçbir talimat her rakibe karşı baskın değildir.
 
 ### Maç içi
 - **Taktiksel dokunuşlar**: oyun durmadan tek dokunuşla tempo, pres, genişlik ve savunma çizgisi değiştirilir. 85. dakikadan sonra kaleci öne gönderilebilir.

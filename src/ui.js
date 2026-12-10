@@ -31,7 +31,7 @@ function loadFrom(slot) {
   const raw = store.get(slot); if (!raw) { toast('Bu yuvada kayıt yok.'); return false; }
   try { CM.load(LZString.decompressFromUTF16(raw)); return true; } catch (e) { toast('Kayıt okunamadı.'); return false; }
 }
-const autosave = () => saveTo('auto', true);
+const autosave = () => { if (G() && G()._bal) return false; return saveTo('auto', true); };
 
 // ------------------------------------------------------------ yardımcılar
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, 2600); }
@@ -121,6 +121,7 @@ SCREENS.menu = () => {
     ${auto ? `<button class="btn pri block" data-act="continue">Devam et<div class="tiny" style="text-transform:none;letter-spacing:0;font-family:var(--f-body);font-weight:500">${esc(auto.team)} · ${esc(auto.season)} · ${auto.week}. hafta</div></button>` : ''}
     <button class="btn ${auto ? '' : 'pri'} block" data-act="go" data-s="newcareer">Yeni kariyer</button>
     <button class="btn block" data-act="go" data-s="load">Kariyer yükle</button>
+    <button class="btn block" data-act="go" data-s="balance">Denge testi</button>
     <div class="card small mut"><b class="acc">Nasıl oynanır</b>Kulübünü seç → kadro ve taktiği ayarla → her hafta maç öncesi ekranından maçı canlı izle veya hızlı sonuçlandır. Transferler 1-5. ve 20-23. haftalarda açıktır; kapalı dönemde gelen teklifleri kabul ederseniz oyuncu dönem açılınca gider. Serbest oyuncular her zaman imzalanabilir. Sezon 41 haftadır: ilk 2 hafta hazırlık dönemi (1. hafta Türkiye Süper Kupası), lig 3. haftada başlar. Almanya ve Türkiye ligleri 18 takımlıdır (34 maç); Süper Lig'in boş haftalarında Türkiye Kupası turları oynanır. Son haftadan sonra sezon sonu ödülleri dağıtılır, her ligde son 3 takım küme düşer. Süper Lig kadroları 2026-27 güncel kadrolarıdır, diğer ligler 2025-26 sezon sonu bilgisine dayanır; yetenek puanları tahminidir.</div>` };
 };
 
@@ -730,6 +731,32 @@ SCREENS.draw = () => {
     <div class="btns">${n < d.ties.length ? '<button class="btn" data-act="drawnext">Sıradaki eşleşme</button><button class="btn pri" data-act="drawall">Tümünü çek</button>' : '<button class="btn pri block" data-act="drawok">Tamam</button>'}</div>` };
 };
 // Kulüp sayfası
+SCREENS.balance = () => {
+  const B = S.bal || {}; const run = G() && G()._bal;
+  const sea = B.n || 2;
+  if (run) { const p = Math.round((B.p || 0) * 100);
+    return { title: 'Denge testi', sub: 'Çalışıyor…', back: false, html: `<div class="card"><h3>${sea} sezon otomatik oynatılıyor</h3>
+      <div class="bar" style="height:10px;background:var(--line);border-radius:6px;overflow:hidden"><i style="display:block;height:100%;width:${p}%;background:var(--acc)"></i></div>
+      <p class="small mut" id="balp">%${p} · ${esc(B.lbl || '')}</p><p class="tiny mut">Kariyeriniz yedeklendi; test bitince ya da durdurulunca geri yüklenir. Test sırasında kayıt yapılmaz.</p>
+      <button class="btn dng block" data-act="balstop">Durdur ve raporla</button></div>` }; }
+  const R = B.rep; const pc = (x, d) => (x == null ? '–' : (Math.round(x * Math.pow(10, d || 0)) / Math.pow(10, d || 0)));
+  const KIND = { open: 'Akan oyun', cross: 'Orta (ayak)', header: 'Kafa (orta)', corner: 'Korner', long: 'Uzaktan', farpost: 'Arka direk', pen: 'Penaltı', fk: 'Serbest vuruş', counter: 'Kontra' };
+  const rep = R ? `<h2>Rapor <span class="tiny mut">${R.rows.length} sezon · ${R.secs} sn</span></h2>
+    <div class="card"><div class="tscroll"><table class="t"><tr><th style="text-align:left">Ölçüt</th><th>Değer</th><th>Hedef</th><th></th></tr>${R.checks.map(c => `<tr><td style="text-align:left">${esc(c.label)}</td><td class="num">${c.v}</td><td class="tiny mut">${c.lo}–${c.hi}</td><td>${c.ok ? '<span class="good">✔</span>' : '<span class="bad">✘</span>'}</td></tr>`).join('')}</table></div>
+    <p class="tiny mut">${R.checks.filter(c => c.ok).length}/${R.checks.length} ölçüt hedefte. Hedef aralıklar Avrupa liglerinin uzun dönem ortalamalarına göre yaklaşıktır (tahmini). Tek sezon gürültülüdür; hoca korelasyonu özellikle oynaktır.</p></div>
+    <div class="card"><h3>Sezonlar</h3><div class="tscroll"><table class="t"><tr><th>Sezon</th><th>Gol/m</th><th>Ev %</th><th>Ber. %</th><th>Kulüp</th><th>Sıra (bek.)</th><th>TE</th></tr>${R.rows.map(r => `<tr><td>${esc(CM.seasonLabel(r.season))}</td><td class="num">${pc(r.gpm, 2)}</td><td class="num">${pc(r.home * 100)}</td><td class="num">${pc(r.draw * 100)}</td><td class="ell" style="max-width:90px">${esc(r.userTeam)}</td><td class="num">${r.userPos} (${r.userExp || '–'})</td><td class="num">${r.teAvg ?? '–'}</td></tr>`).join('')}</table></div>
+    <div class="tiny mut">Spearman (beklenen ↔ gerçek sıralama): ${Object.entries(R.rho).map(([k, v]) => k + ' ' + v).join(' · ')}</div>
+    <div class="tiny mut">İlk 11 ortalaması (ilk → son sezon): ${Object.entries(R.inflation).filter(([, v]) => v).map(([k, v]) => k + ' ' + v[0] + '→' + v[1]).join(' · ')}</div></div>
+    <div class="card"><h3>Şut ve gol türleri</h3><div class="tscroll"><table class="t"><tr><th style="text-align:left">Tür</th><th>Şut</th><th>Gol</th><th>Dönüşüm</th></tr>${Object.keys(Object.assign({}, R.shots, R.goals)).map(k => `<tr><td style="text-align:left">${esc(KIND[k] || k)}</td><td class="num">${R.shots[k] || 0}</td><td class="num">${R.goals[k] || 0}</td><td class="num">${R.shots[k] ? pc((R.goals[k] || 0) / R.shots[k] * 100) + '%' : '–'}</td></tr>`).join('')}</table></div></div>` : '';
+  return { title: 'Denge testi', html: `<div class="card"><p class="small mut" style="margin-top:0">Ayrı bir dünyada birkaç sezonu tek tuşla otomatik oynatır; gol ortalaması, ev sahibi avantajı, beraberlik, uzaktan şut/gol payı, VAR, sıralama uyumu ve teknik direktör etkisini hedef aralıklarla karşılaştırır. ${G() && G().userTeam ? 'Mevcut kariyeriniz yedeklenir ve test sonunda geri yüklenir.' : ''}</p>
+    <div class="chips">${[1, 2, 3].map(n => `<button class="chip ${sea === n ? 'on' : ''}" data-act="balnum" data-n="${n}">${n} sezon</button>`).join('')}</div>
+    <p class="tiny mut">Süre tahmini: sezon başına ~15-40 sn (cihaza bağlı).</p>
+    <button class="btn pri block" data-act="balrun">Testi başlat</button></div>${rep}
+    <details class="card small"><summary><b>Kontrollü deney sonuçları (talimat etkileri)</b></summary><p class="tiny mut">Samsunspor (4-3-3) – Göztepe, 2.500 maç, iç saha/deplasman dönüşümlü. Fark: maç başı puan (xG farkı). Puan farkı ±0,07 içinde gürültüdür; xG farkı daha güvenilirdir.</p>
+    <div class="tscroll"><table class="t"><tr><td style="text-align:left">Hoca 18 vs 5</td><td>+0,08 (+0,13)</td></tr><tr><td style="text-align:left">Taktiksel etkinlik 95 vs 25</td><td>+0,07 (+0,11)</td></tr><tr><td style="text-align:left">Arkaya koşu · önde savunma çizgisine</td><td>+0,03 (+0,07)</td></tr><tr><td style="text-align:left">Arkaya koşu · derin bloka</td><td>+0,06 (0,00)</td></tr><tr><td style="text-align:left">Uzaktan sık · derin bloka</td><td>+0,07 (+0,09)</td></tr><tr><td style="text-align:left">Uzaktan sık · normal rakibe</td><td>+0,05 (+0,01)</td></tr></table></div>
+    <p class="tiny mut">xG farkına göre arkaya koşu önde savunma çizgisine, sık uzaktan şut derin bloka karşı işe yarar; hiçbir talimat her rakibe karşı baskın değil.</p></details>` };
+};
+
 SCREENS.club = ({ id }) => {
   const ci = CM.clubInfo(id); if (!ci) return { title: 'Kulüp', html: '' }; const t = ci.t;
   const pl = (arr, f) => arr.map(p => `<button class="li" data-act="player" data-p="${p.id}" style="padding:6px 0">${posTag(p.pos)}<div class="grow ell">${esc(CM.pname(p))}</div><b>${f(p)}</b></button>`).join('') || '<div class="tiny mut">Veri yok.</div>';
@@ -973,7 +1000,21 @@ SCREENS.load = () => {
 };
 
 // ============================================================ AKSİYONLAR
+function balLoop() {
+  if (!G() || !G()._bal) return;
+  const t0 = Date.now(); let r = { done: false };
+  while (!S.bal.stop && Date.now() - t0 < 45) { r = CM.balanceStep(); if (r.done) break; S.bal.p = r.progress; }
+  if (r.done || S.bal.stop) { const hadCareer = !!G()._bal.backup; S.bal.rep = CM.balanceEnd(); S.bal.stop = false; S.bal.p = 0;
+    void hadCareer; S.screen = 'balance'; render(); return; }
+  S.bal.lbl = CM.seasonLabel(G().season) + ' · ' + (G().week + 1) + '. hafta';
+  if (S.screen === 'balance') { const b = document.querySelector('#view .bar i'); const t = document.getElementById('balp'); if (b) b.style.width = Math.round(S.bal.p * 100) + '%'; if (t) t.textContent = '%' + Math.round(S.bal.p * 100) + ' · ' + S.bal.lbl; }
+  setTimeout(balLoop, 0);
+}
 const ACT = {
+  balnum: d => { S.bal = Object.assign(S.bal || {}, { n: +d.n }); render(); },
+  balrun: () => { S.bal = { n: (S.bal && S.bal.n) || 2, p: 0 }; if (G() && G().userTeam && !G()._bal) autosave();
+    CM.balanceStart({ seasons: S.bal.n, seed: (Date.now() % 1e6) + 1 }); render(); balLoop(); },
+  balstop: () => { S.bal.stop = true; },
   setmove: d => { CM.setMove(+d.i, d.k || null); autosave(); slotPicker(+d.i); render(); },
   advment: d => { const k = S.match.h.team.id === G().userTeam ? 'h' : 'a'; S.match.setTactics(k, null, d.m); toast('Zihniyet değişti.'); drawLive(true); },
   touch: d => { const k = S.match.h.team.id === G().userTeam ? 'h' : 'a'; if (CM.applyTouch(S.match, k, d.k)) toast('Taktiksel dokunuş uygulandı.'); drawLive(true); },
@@ -1011,7 +1052,7 @@ const ACT = {
   },
   confirmteam: d => { closeModal(); CM.setUserTeam(d.t); CM.autoSelect(team(d.t), true); autosave(); S.lg = null; go('hub', {}, { reset: true }); },
   menu: () => openModal(`<div class="hd"><h3 class="grow">Menü</h3><button class="iconbtn" data-act="close" aria-label="Kapat">✕</button></div>
-      <button class="btn block" data-act="savequick">Hızlı kaydet (yuva 1)</button><button class="btn block" data-act="mgo" data-s="load">Kayıtlar</button><button class="btn block" data-act="mgo" data-s="fixtures">Fikstür</button><button class="btn dng block" data-act="mainmenu">Ana menüye dön</button>`),
+      <button class="btn block" data-act="savequick">Hızlı kaydet (yuva 1)</button><button class="btn block" data-act="mgo" data-s="load">Kayıtlar</button><button class="btn block" data-act="mgo" data-s="fixtures">Fikstür</button><button class="btn block" data-act="mgo" data-s="balance">Denge testi</button><button class="btn dng block" data-act="mainmenu">Ana menüye dön</button>`),
   mgo: d => { closeModal(); go(d.s); },
   savequick: () => { saveTo('slot1'); closeModal(); },
   mainmenu: () => { closeModal(); autosave(); stopTimer(); S.match = null; go('menu', {}, { reset: true, force: true }); },

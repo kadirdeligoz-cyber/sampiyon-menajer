@@ -617,4 +617,22 @@ t('haberler, kapanış günü, temsilciler, kura, menajer kimliği, genç oyuncu
   const L = CM.leagueOf(u.id); assert(CM.statLeaders(L).goals.length); const tw = CM.teamOfWeek(L); assert(tw && tw.xi.length === 11);
   assert(CM.clubInfo(id('Beşiktaş')).coach);
 });
+t('kanat koşuları ve uzaktan şut talimatları', () => {
+  const g6 = CM.newGame('K', 36); const id = n => Object.keys(g6.teams).find(k => g6.teams[k].name === n); CM.setUserTeam(id('Samsunspor'));
+  const u = g6.teams[id('Samsunspor')], o = g6.teams[id('Alanyaspor')]; u.formation = '4-3-3'; CM.autoSelect(u, true);
+  assert.strictEqual(CM.insOf({}).runs, 0); assert.strictEqual(CM.insOf({}).shoot, 0); assert(CM.setInstr('runs', 1) && CM.setInstr('shoot', 1)); assert(!CM.setInstr('runs', 2));
+  const run = (ins, oins, n) => { let off = 0, long = 0, shots = 0, far = 0; for (let i = 0; i < n; i++) { u.ins = Object.assign(CM.insOf(u), ins); o.ins = Object.assign(CM.insOf(o), oins);
+    const m = new CM.Match(u, o, { commentary: true }).runToEnd(); off += m.h.stats.off || 0; long += m.h.stats.long || 0; shots += m.h.stats.shots; far += m.events.filter(e => /arka direk/i.test(e.text || '')).length; } return { off, long, shots, far }; };
+  const a = run({ runs: 1, shoot: 1 }, { line: 1 }, 150), b = run({ runs: -1, shoot: -1 }, { line: 0 }, 150);
+  assert(a.off > b.off, 'arkaya koşu ofsayt üretir ' + a.off + '/' + b.off); assert(a.long > b.long * 2, 'sık uzaktan şut ' + a.long + '/' + b.long);
+  assert(a.long / a.shots < 0.6, 'uzaktan şut payı makul'); console.log('   ofsayt ' + a.off + ' vs ' + b.off + ' · uzaktan ' + a.long + ' vs ' + b.long + ' · arka direk anlatımı ' + a.far);
+});
+t('denge testi: başlat/adım/bitir kariyeri geri yükler', () => {
+  const g7 = CM.newGame('Kariyerim', 37); CM.setUserTeam(g7.leagues[4].teams[2]); CM.playWeek(null); const name = g7.teams[g7.userTeam].name, wk = g7.week;
+  CM.balanceStart({ seasons: 1, seed: 5 }); assert.strictEqual(CM.G.manager, 'Denge testi'); assert.strictEqual(CM.G.teams[CM.G.userTeam].name, name, 'aynı kulüp');
+  for (let i = 0; i < 4; i++) { const r = CM.balanceStep(); assert(!r.done && r.progress > 0 && r.progress < 1); }
+  const rep = CM.balanceReport(); assert(rep.checks.length === 9 && rep.checks.every(c => typeof c.ok === 'boolean'));
+  const end = CM.balanceEnd(); assert(end.checks); assert.strictEqual(CM.G.manager, 'Kariyerim'); assert.strictEqual(CM.G.week, wk); assert(!CM.G._bal);
+  assert(Math.abs(CM.spearman([1, 2, 3, 4], [1, 2, 3, 4]) - 1) < 1e-9);
+});
 process.exit(fails ? 1 : 0);
