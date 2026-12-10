@@ -115,43 +115,72 @@ Taktiksel Etkinlik 0-100 arası bir puandır ve dört göstergenin ağırlıklı
 - **Uzaktan şut** (Az / Normal / Sık): sonuçsuz kalan atakta uzaktan deneme olasılığı taban %20'dir. "Sık" ×1,5 yapar, derin bloka karşı ×1,5 daha ekler ve erken şut denemesini açar. "Az" ×0,25 yapar ve sabırlı oyunla pozisyon şansını ×1,1 artırır. Uzaktan şut kalitesini teknik, bitiricilik ve soğukkanlılık belirler. Mevki ağırlığı en yüksek olanlar 10 numara ve merkez orta sahadır. İsabet ve gol olasılıkları düşüktür (yaklaşık %3 dönüşüm).
 - **Yardımcı antrenör ve dokunuşlar**: rakip çizgisi önde ve kanat hızı ≥ 13 ise "Arkaya koş" önerilir. Rakip derinde ve xG düşükse "Uzaktan dene", 4'ten fazla ofsayt varsa "Ayağa oyna" önerilir.
 
-### Denge testi
+### Denge testi ve gerçek veri kalibrasyonu
 Ana menüde ya da oyun içi menüde **Denge testi** bulunur. Test 1-3 sezonu ayrı bir dünyada tek tuşla otomatik oynatır. Mevcut kariyer yedeklenir ve test bitince ya da durdurulunca geri yüklenir; test sırasında kayıt yapılmaz. Kullanıcı kulübü otomatik pilottadır: kadroyu otomatik seçer ve kilit oyuncuların sözleşmesini uzatır.
 
-| Ölçüt | Hedef | Ölçülen (2-3 sezon, 3 tohum) |
+**Referans veri** (`REAL_STATS`, `src/core.js`):
+- **Maç verisi:** [football-data.co.uk](https://www.football-data.co.uk), 2021-22 → 2025-26 sezonları, Premier League, LaLiga, Serie A, Bundesliga ve Süper Lig. Toplam 25 lig-sezon ve 8.980 maç.
+- **Uzaktan şut:** Opta, Premier League 2024-25: şutların %31,7'si, gollerin %11,5'i ceza sahası dışından.
+- **VAR:** ESPN, Premier League 2020-21 → 2022-23: sezonda 42-55 gol iptali.
+
+**Hedef bandı:** gerçek ortalama ± 2·SS/√k. SS lig-sezonlar arası standart sapmadır; k simüle edilen lig-sezon sayısıdır. Sim gerçek dağılımdan geliyorsa değer %95 olasılıkla bu banttadır. Sıralama uyumu için alt sınır "önceki sezon sırası" (0,67), üst sınır "bahis oranlarından beklenen sıra" (0,88) uyumudur. Hoca korelasyonu model içidir; gerçek karşılığı yoktur.
+
+**Sonuç** (4 tohum × 3 sezon, son katsayılar):
+
+| Ölçüt | Gerçek (5 lig, 5 sezon) | Sim (aralık) |
 |---|---|---|
-| Gol/maç | 2,5–2,95 | 2,71–2,80 |
-| Ev sahibi galibiyeti % | 42–48 | 45–47 |
-| Beraberlik % | 22–29 | 23–25 |
-| Uzaktan şut payı % | 20–38 | 21 |
-| Uzaktan gol payı % | 5–14 | 6 |
-| VAR iptali / 100 maç | 2–15 | ~11 |
-| Spearman (beklenen ↔ gerçek sıra) | 0,60–0,88 | 0,75–0,83 |
-| Hoca puanı ↔ beklenti üstü (r) | 0,02–0,35 | −0,02 … 0,27 (gürültülü) |
+| Gol/maç | 2,83 | 2,78–2,85 |
+| Ev sahibi galibiyeti % | 44 | 43–44 |
+| Beraberlik % | 25,4 | 25–27 |
+| 0-0 % | 6,3 | 6,9–7,9 (yüksek eğilimli) |
+| Şut/maç | 25,2 | 25,3–25,6 |
+| İsabetli şut/maç | 8,8 | 8,6–8,8 |
+| Gol/şut % | 11,2 | 11,0–11,2 |
+| Korner/maç | 9,7 | 9,6–9,7 |
+| Sarı kart/maç | 4,21 | 4,1–4,2 |
+| Kırmızı kart/maç | 0,19 | 0,17–0,18 |
+| Faul/maç | 24,0 | 23,8–24,0 |
+| Şampiyon puan/maç | 2,37 | 2,28–2,37 |
+| Puan dağılımı (SS/maç) | 0,462 | 0,44–0,49 |
+| Sıra kalıcılığı (önceki sezon ↔ bu sezon) | 0,67 | 0,64–0,74 |
+| Uzaktan şut / gol payı % | 31,7 / 11,5 (PL) | 32–33 / 12–13 |
+| VAR gol iptali / 100 maç | ~12,7 (PL) | ~11 |
 
-Hedef aralıklar Avrupa liglerinin uzun dönem ortalamalarına göre yaklaşıktır (tahmini).
+4 × 19 = 76 kontrolün 71'i bantta kaldı. Bantlar %95 olduğundan, sim gerçekle birebir uyumlu olsa bile ~4 rastgele ret beklenir. Lig bazında gol/maç farkı ±0,15'in içindedir: İngiltere 2,81 (gerçek 2,93), İspanya 2,56 (2,60), İtalya 2,64 (2,61), Almanya 3,31 (3,18), Türkiye 2,88 (2,85).
 
-Bu turda ayarlanan katsayılar:
+**Katsayılar** (`CAL`, `src/core.js`):
 
-| Katsayı | Önce | Sonra |
-|---|---|---|
-| Ev sahibi avantajı | 1,04 | 1,075 |
-| TE çarpanı | 0,0012 | 0,002 |
-| Yapay zekâ hoca etkisi (puan başına) | 0,0022 | 0,0035 |
-| Uzaktan şut tabanı | 0,07 | 0,20 |
+| Katsayı | Önce | Sonra | Gerekçe |
+|---|---|---|---|
+| Pozisyon olasılığı | 1 | 0,72 | Şut/maç 28,2 → 25,3 |
+| İsabet / gol olasılığı | 1 / 1 | 0,93 / 1,56 | İsabet oranı 0,38 → 0,35, gol/şut %9,8 → %11,2 |
+| Lig gol çarpanı | 1 | İNG 0,855 · İSP 0,855 · İTA 0,91 · ALM 1,115 · TÜR 1,07 | Simde güçlü liglerde gol fazla, zayıflarda azdı; gerçekte lig seviyesi farklı |
+| Korner / korner sonrası şut | 1 / 0,28 | 1,47 / 0,20 | Korner/maç 6,8 → 9,7 |
+| Faul / sarı / ikinci sarı / direkt kırmızı | 1 / 1 / 1 / 1 | 1,15 / 1,52 / 0,26 / 0,45 | Sarı kart 2,7 → 4,2; kırmızı 0,6'ya patlamadan 0,18 |
+| Ev sahibi avantajı | 1,075 | 1,07 | %44 |
+| Güç oranı üssü | 1,12 | 0,97 | Puan dağılımı 0,49 → 0,46 |
+| Skor etkisi (geride / önde) | yok | ×1,12 / ×0,95 | Gerideki takım açılır, önde olan çekilir |
+| Geç beraberlik temkini (78'+, skor eşit) | yok | ×0,88 (0-0'da ×0,94) | Beraberlik %23 → %25 |
+| Uzaktan şut tabanı / gol | 0,20 / 0,12 | 0,22 / 0,20 | Uzaktan şut payı %21 → %32, uzaktan gol payı %6 → %12 |
+
+**Kalibrasyonun ortaya çıkardığı hatalar** (düzeltildi):
+- **Kalecisiz kulüpler:** Kadro tamamlama yalnız toplam oyuncu sayısına bakıyordu; yapay zekâ son kalecisini satıp kadrodan çıkarabiliyordu. 3 sezonda 27 kulüp tek kaleciye ya da hiç kaleciye düştü. Artık her yapay zekâ kulübünde en az 2 kaleci var; kullanıcı kulübünde kaleci kalmazsa altyapıdan bir kaleci gelir.
+- **Kaleci yaşlanması:** Kaleciler saha oyuncularıyla aynı yaşta düşüşe geçip emekli oluyordu. Bu yüzden sezon başına kaleci gücü ~1 puan düşüyor, gol/maç sezonlar içinde artıyordu (İngiltere 3,1 → 3,9). Artık kaleciler 33'e kadar zirvede kalır ve 3 yıl geç emekli olur.
+
+Kontrol: `node tests/balance.js 3` (3 sezon + kontrollü deneyler), oyun içi Denge testi ekranı ("Sim / Gerçek / Hedef" sütunları ve lig bazlı tablo).
 
 **Kontrollü deneyler** (`tests/balance.js`): Samsunspor (4-3-3) ile Göztepe karşılaşır, maçlar iç saha ve deplasman olarak dönüşümlü oynanır. Tablodaki fark maç başı puandır; parantez içinde xG farkı verilir. Puan farkının standart hatası ≈ ±0,04'tür; bu yüzden puan farkları %95 güvenle ±0,07 içinde gürültüdür ve xG farkı daha güvenilir göstergedir.
 
 | Karşılaştırma | Fark |
 |---|---|
-| Hoca 18 vs 5 | +0,08 (+0,13) |
-| Taktiksel etkinlik 95 vs 25 | +0,07 (+0,11) |
-| Arkaya koşu, rakip çizgisi önde | +0,03 (+0,07) |
-| Arkaya koşu, rakip derin | +0,06 (0,00) |
-| Uzaktan sık, rakip derin | +0,07 (+0,09) |
-| Uzaktan sık, rakip normal | +0,05 (+0,01) |
+| Hoca 18 vs 5 | +0,08 (+0,12) |
+| Taktiksel etkinlik 95 vs 25 | +0,23 (+0,15) |
+| Arkaya koşu, rakip çizgisi önde | +0,04 (+0,04) |
+| Arkaya koşu, rakip derin | +0,02 (0,00) |
+| Uzaktan sık, rakip derin | +0,17 (+0,18) |
+| Uzaktan sık, rakip normal | 0,00 (+0,02) |
 
-Sonuç: xG'ye göre arkaya koşu yalnız önde savunma çizgisine, sık uzaktan şut yalnız derin bloka karşı kazanç sağlar; hiçbir talimat her rakibe karşı baskın değildir.
+Sonuç (gerçek veri kalibrasyonundan sonra): sık uzaktan şut yalnız derin bloka karşı belirgin kazanç sağlar (+0,17 puan); arkaya koşunun önde savunma çizgisine karşı etkisi küçüktür (+0,04 puan, gürültü sınırında). Taktiksel Etkinlik uç değerlerde (95'e karşı 25) +0,23 puanlık fark yaratır. Hiçbir talimat her rakibe karşı baskın değildir.
 
 ### Maç içi
 - **Taktiksel dokunuşlar**: oyun durmadan tek dokunuşla tempo, pres, genişlik ve savunma çizgisi değiştirilir. 85. dakikadan sonra kaleci öne gönderilebilir.

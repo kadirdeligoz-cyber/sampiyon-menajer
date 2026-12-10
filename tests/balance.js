@@ -5,7 +5,7 @@ const CM = require('../src/core.js');
 const SEASONS = process.argv[2] != null ? +process.argv[2] : 2; const N = +process.argv[3] || 600;
 if (SEASONS) { const r = CM.balanceRun({ seasons: SEASONS, seed: 7 });
 console.log('== ' + SEASONS + ' sezon otomatik simülasyon (' + r.secs + ' sn)');
-for (const c of r.checks) console.log((c.ok ? '✔' : '✘') + ' ' + c.label + ': ' + c.v + '  [' + c.lo + '–' + c.hi + ']');
+for (const c of r.checks) console.log((c.ok ? '✔' : '✘') + ' ' + c.label + ': ' + c.v + (c.real != null ? '  gerçek ' + c.real : '') + '  [' + c.lo + '–' + c.hi + ']');
 console.log('Spearman', JSON.stringify(r.rho), '| ilk-11 ort. (ilk→son sezon)', JSON.stringify(r.inflation)); }
 
 const g = CM.newGame('Deney', 99); const id = n => Object.keys(g.teams).find(k => g.teams[k].name === n);

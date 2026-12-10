@@ -631,7 +631,7 @@ t('denge testi: başlat/adım/bitir kariyeri geri yükler', () => {
   const g7 = CM.newGame('Kariyerim', 37); CM.setUserTeam(g7.leagues[4].teams[2]); CM.playWeek(null); const name = g7.teams[g7.userTeam].name, wk = g7.week;
   CM.balanceStart({ seasons: 1, seed: 5 }); assert.strictEqual(CM.G.manager, 'Denge testi'); assert.strictEqual(CM.G.teams[CM.G.userTeam].name, name, 'aynı kulüp');
   for (let i = 0; i < 4; i++) { const r = CM.balanceStep(); assert(!r.done && r.progress > 0 && r.progress < 1); }
-  const rep = CM.balanceReport(); assert(rep.checks.length === 9 && rep.checks.every(c => typeof c.ok === 'boolean'));
+  const rep = CM.balanceReport(); assert(rep.checks.length >= 4 && rep.checks.every(c => typeof c.ok === "boolean")); assert(CM.REAL_STATS.mean.gpm > 2.5 && CM.REAL_STATS.lg.TUR);
   const end = CM.balanceEnd(); assert(end.checks); assert.strictEqual(CM.G.manager, 'Kariyerim'); assert.strictEqual(CM.G.week, wk); assert(!CM.G._bal);
   assert(Math.abs(CM.spearman([1, 2, 3, 4], [1, 2, 3, 4]) - 1) < 1e-9);
 });
