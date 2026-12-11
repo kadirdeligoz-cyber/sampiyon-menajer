@@ -664,4 +664,13 @@ t('spiker: kritik olay önceliği ve bağlam etiketli gol metinleri', () => {
     for (const e of m.events) { if (e.type === 'goal') { goals++; if (e.pri === 2) pri2++; if (/Beraberlik|eşitlen|Öne geçtiler|ilk gol|Skoru açan|hat-trick|HAT-TRICK|Geç gelen|Maçı koparan|galibiyeti getirebilir/.test(e.text)) ctx++; } if (e.type === 'yellow') { ycs++; if (e.pri === 1) y1++; } } }
   assert(goals > 300 && pri2 === goals && ctx > goals * 0.3 && y1 === ycs, JSON.stringify({ goals, pri2, ctx, ycs, y1 }));
 });
+t('WIBWOB: topsuz diziliş savunma gücünü değiştirir, bedelleri var, varsayılan eşit', () => {
+  CM.newGame('Wob', 3); const ts = CM.G.leagues[4].teams.map(id => CM.G.teams[id]); const A = ts[0], B = ts[1]; CM.setUserTeam(A.id); A.formation = '4-3-3'; CM.autoSelect(A, true); CM.CAL.aiWob = 0;
+  const m = new CM.Match(A, B, {}); const s = m.h; assert(s.formation === '4-3-3' && s.wob === null && s.str.od === s.str.def);
+  const att0 = s.str.att; m.setTactics('h', null, null, null, 'back5'); assert(s.wob === 'back5' && s.str.od > s.str.def * 1.05 && s.str.att < att0);
+  m.setTactics('h', null, null, null, 'press'); assert(s.str.od < s.str.def); m.setTactics('h', null, null, null, null); assert(s.wob === null && s.str.od === s.str.def && Math.abs(s.str.att - att0) < 1e-9);
+  assert(CM.outPos('DM', 'back5') === 'DC' && CM.outPos('ST', 'back5') === 'ST' && CM.outPos('DM', null) === 'DM');
+  const cx0 = CM.tacticsInfo ? 0 : 0; assert(CM.setWob('comp') && A.wob === 'comp' && !CM.setWob('yok') && CM.setWob(null) && A.wob === undefined && cx0 === 0);
+  const m2 = new CM.Match(A, B, {}); A.wob = 'comp'; const m3 = new CM.Match(A, B, {}); assert(m3.h.wob === 'comp' && m2.h.wob === null); delete A.wob; CM.CAL.aiWob = 0;
+});
 process.exit(fails ? 1 : 0);

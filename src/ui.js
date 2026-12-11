@@ -443,12 +443,25 @@ function teCard(t, compact) {
 }
 function pitchHTML(t, act) {
   const slots = CM.FORMATIONS[t.formation].slots; const xy = slotCoords(slots); const rk = act === 'slot' ? CM.teamRoles(t) : null;
-  return `<div class="pitch"><div class="box t"></div><div class="box b"></div>${act === 'slot' ? moveArrows(t, xy) : ''}${slots.map((s, i) => {
+  return `<div class="pitch"><div class="box t"></div><div class="box b"></div>${act === 'slot' ? moveArrows(t, xy) + wobArrows(t, slots, xy) : ''}${slots.map((s, i) => {
     const p = G().players[t.lineup[i]]; const [x, y] = xy[i];
     if (!p || p.team !== t.id) return `<button class="slot" style="left:${x}%;top:${y}%" data-act="${act}" data-i="${i}"><span class="dot empty">+</span><span class="ps">${CM.POS_TR[s]}</span></button>`;
     const fam = CM.familiarity(p.pos, s); const v = Math.round(CM.slotRating(p, s)); const bad = !CM.available(p);
     return `<button class="slot" style="left:${x}%;top:${y}%" data-act="${act}" data-i="${i}"><span class="dot ${bad || fam < .8 ? 'mis' : fam === 1 ? 'ok' : ''}">${v}</span><span class="nm">${esc(p.last)}${bad ? ' ⚠' : ''}</span><span class="ps">${CM.POS_TR[s]}${fam < 1 ? ' · ' + CM.POS_TR[p.pos] : ''}</span>${rk ? `<span class="rl">${esc(CM.roleOf(s, rk[i]).name)}${CM.movesOf(t)[i] ? ' · ' + CM.MOVES[CM.movesOf(t)[i]].short : ''}</span>` : ''}</button>`;
   }).join('')}</div>`;
+}
+// Topsuz diziliş okları: topu kaybedince oyuncunun çekildiği/çıktığı mevki (turkuaz kesikli)
+function wobArrows(t, slots, xy) {
+  if (!t.wob || !CM.WOB[t.wob]) return ''; let out = '';
+  slots.forEach((sl, i) => { const op = CM.outPos(sl, t.wob); if (op === sl) return; const c = xy[i]; const y2 = SLOT_Y[op]; if (y2 == null) return; const dy = y2 - c[1]; if (Math.abs(dy) < 3) return;
+    const sy = c[1] + Math.sign(dy) * 5, ey = y2; out += `<line x1="${c[0] + 4}" y1="${sy}" x2="${c[0] + 4}" y2="${ey}" stroke="#22d3c5" stroke-width="2.2" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" stroke-linecap="round"/><circle cx="${c[0] + 4}" cy="${ey}" r="1.6" fill="#22d3c5"/>`; });
+  return out ? `<svg class="mvs" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${out}</svg>` : '';
+}
+function wobCard(t) {
+  const W = CM.WOB; const cur = W[t.wob] ? t.wob : '';
+  return `<h2>Topsuz diziliş</h2><div class="card"><div class="chips" style="margin:0 0 8px"><button class="chip ${cur === '' ? 'on' : ''}" data-act="wob" data-k="">Aynı</button>${Object.entries(W).map(([k, w]) => `<button class="chip ${cur === k ? 'on' : ''}" data-act="wob" data-k="${k}">${w.name}</button>`).join('')}</div>
+    <p class="small mut" style="margin:0">${cur ? W[cur].desc : 'Top rakipteyken de aynı diziliş korunur. Topsuz diziliş seçerseniz oyuncular savunma fazında farklı mevkide durur (sahada turkuaz oklar).'}</p>
+    <p class="tiny mut" style="margin:6px 0 0">Bedel: yer değiştiren oyuncu %15 fazla yorulur, geçişte hücum gücü düşer (oyuncu başına %1.5, en çok %6), karar/pozisyon alma düşük oyuncular daha verimsiz oynar ve taktik karmaşıklığı artar.</p></div>`;
 }
 function strengthBars(st) {
   const row = (l, v) => `<div class="row small"><span style="width:76px" class="mut">${l}</span><div class="bar grow"><i style="width:${Math.min(100, v)}%"></i></div><b class="num" style="width:28px;text-align:right">${v}</b></div>`;
@@ -462,6 +475,7 @@ SCREENS.tactics = () => {
     <div class="chips">${Object.entries(CM.MENTALITY).map(([k, m]) => `<button class="chip ${k === t.mentality ? 'on' : ''}" data-act="ment" data-m="${k}">${m.name}</button>`).join('')}</div>
     ${issues.length ? `<div class="msg bad small">${issues.map(esc).join('<br>')}</div>` : ''}
     ${pitchHTML(t, 'slot')}
+    ${wobCard(t)}
     <p class="tiny mut" style="margin:4px 0 0">Oklar oyuncu hareketleridir: mevkiye dokunup <b>Hareket</b> seçin (ileri koşu, serbest dolaş, içe kat, çizgiye aç, geriye düş). Etki oyuncunun ilgili niteliklerine bağlıdır; her hareket plan karmaşıklığını artırır.</p>
     ${teCard(t)}
     <h2>Takım talimatları</h2>
@@ -971,6 +985,7 @@ function liveSubModal() {
   S.subOut = S.subOut || null;
   openModal(`<div class="hd"><h3 class="grow">Değişiklik ve taktik · ${m.label(m.minute)}'</h3><button class="iconbtn" data-act="close" aria-label="Kapat">✕</button></div>
     <div class="small mut">Diziliş</div><div class="chips">${CM.FORMATION_KEYS.map(f => `<button class="chip ${f === s.formation ? 'on' : ''}" data-act="lform" data-f="${f}">${f}</button>`).join('')}</div>
+    <div class="small mut">Topsuz diziliş</div><div class="chips"><button class="chip ${!s.wob ? 'on' : ''}" data-act="lwob" data-k="">Aynı</button>${Object.entries(CM.WOB).map(([k, w]) => `<button class="chip ${s.wob === k ? 'on' : ''}" data-act="lwob" data-k="${k}">${w.name}</button>`).join('')}</div>
     <div class="chips">${Object.entries(CM.MENTALITY).map(([k, x]) => `<button class="chip ${k === s.mentality ? 'on' : ''}" data-act="lment" data-m="${k}">${x.name}</button>`).join('')}</div>
     <div style="margin-top:8px">${instrHTML(s.ins || {}, 'linstr')}</div>
     <h2>Oyundan çıkacak (${3 - s.subs} hak)</h2>
@@ -1338,6 +1353,8 @@ const ACT = {
   setrole: d => { CM.setRole(+d.i, d.k); slotPicker(+d.i); render(); },
   linstr: d => { const k = S.match.h.team.id === G().userTeam ? 'h' : 'a'; S.match.setTactics(k, null, null, { [d.k]: +d.v }); liveSubModal(); drawLive(true); },
   ment: d => { userTeam().mentality = d.m; render(); },
+  wob: d => { CM.setWob(d.k || null); render(); },
+  lwob: d => { const k = S.match.h.team.id === G().userTeam ? 'h' : 'a'; CM.setWob(d.k || null); S.match.setTactics(k, null, null, null, d.k || null); liveSubModal(); drawLive(false); },
   slot: d => slotPicker(+d.i),
   setslot: d => {
     const t = userTeam(); const i = +d.i, pid = +d.p; const prev = t.lineup.indexOf(pid);

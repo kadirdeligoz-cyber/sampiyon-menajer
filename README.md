@@ -325,3 +325,20 @@ Tür konvansiyonları (koyu panel, yan menü, yoğun kadro tablosu, 2B maç gör
 
 - **Sol menü (≥1024px):** tarih, büyük "Maça git / Haftayı geç / Sezonu bitir" (Devam Et) butonu ve bekleyen teklif/kura için yanıp sönen "yeni mesaj" uyarısı.
 - **Canlı maç (mobil):** sekmeler Maç özeti | İstatistikler | Aksiyon bölgeleri | Taktik; saha, skor ve baskı çubuğu hep görünür, maç duraklatılmadan geçilir. Masaüstünde sekme yok, hepsi birlikte görünür.
+
+## Topsuz diziliş — WIBWOB (v24)
+
+Rakip atak yaparken oyuncuların savunma fazındaki mevkisi ayrı seçilir (Taktik ekranı ve maç içi taktik penceresi; sahada turkuaz oklar).
+
+| Seçenek | Yer değiştirme | Etki |
+|---|---|---|
+| Aynı | – | Önceki davranış (bit-bit aynı sonuç) |
+| Kompakt blok | AMR/AML/AMC → MR/ML/MC | Savunma +%9, hücum −%1 −geçiş cezası |
+| 5'li blok | + DM → DC | Savunma +%12, orta saha −%3, hücum −%2 −geçiş cezası, baskı kazanımı −%10 |
+| Yüksek baskı | DM → MC, MR/ML → AMR/AML | Savunma −%9, hücum +%4, orta saha +%3, baskı kazanımı +%60 |
+
+**Sömürü önlemleri:** yer değiştiren oyuncu %15 fazla yorulur; yer değiştiren başına hücum gücü −%1.5 (en çok −%6); oyuncunun mevkideki uyumu ve karar/pozisyon alma becerisi savunma katkısını ölçekler; seçim taktik karmaşıklığına +1.5 ekler (Taktiksel Etkinlik sınırı aşılırsa mevcut ceza devreye girer). Savunma çarpanı `CAL.wobK = 1.6` ile ölçeklenir.
+
+**Deney (tests/wob_check.js, 1000+ maç, aynı iki takım):** etkiler küçük ve duruma bağlıdır; hiçbir seçenek her rakibe karşı üstün değildir. Örn. Samsunspor 4-3-3, Galatasaray'a karşı kompakt blok xG farkı −1.38 → −1.23; Göztepe'ye karşı +0.32 → +0.37; yüksek baskı güçlü rakibe karşı kazanç sağlamaz.
+
+**Yapay zekâ:** `CAL.aiWob = 0` (varsayılan) — yapay zekâ topsuz diziliş kullanmaz. Denemede (`aiWob 0.4`) 0-0 oranını ve beraberlikleri gerçek bandın üstüne çıkardı, şampiyon puanını düşürdü.

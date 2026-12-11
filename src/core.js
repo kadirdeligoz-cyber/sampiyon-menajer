@@ -97,6 +97,14 @@ const FORMATIONS = {
     desc: 'Savunma bloğu. Gol yemek zor; topa daha az sahip olur, hücumda sayıca az kalır.' },
 };
 const FORMATION_KEYS = Object.keys(FORMATIONS);
+// Topsuz diziliş (WIBWOB): rakip atak yaparken oyuncuların savunma fazındaki mevkisi. Bedelleri: yer değiştiren oyuncular %15 fazla yorulur,
+// geçiş cezası (yer değiştiren başına hücum gücünde -%2, en çok -%10) ve oyuncunun karar/pozisyon alma becerisine bağlı disiplin kaybı; taktik karmaşıklığı artar.
+const WOB = {
+  comp: { name: 'Kompakt blok', map: { AMR: 'MR', AML: 'ML', AMC: 'MC' }, mid: 0.99, att: 0.99, q: 1, desc: 'Kanat ve on numara orta saha hattına iner; ortada sayı üstünlüğü, geçişte yorgunluk.' },
+  back5: { name: "5'li blok", map: { AMR: 'MR', AML: 'ML', AMC: 'MC', DM: 'DC' }, mid: 0.97, att: 0.98, q: 0.9, desc: 'Ön libero stoper hattına iner, hücum hattı orta sahaya çekilir; savunma çok sağlam, kontra gücü düşer.' },
+  press: { name: 'Yüksek baskı', map: { DM: 'MC', MR: 'AMR', ML: 'AML' }, mid: 1.03, att: 1.04, q: 1.6, desc: 'Orta saha ve kanatlar öne çıkar; top kazanımı artar, arkada boşluk ve yorgunluk.' },
+};
+const outPos = (slot, w) => (w && WOB[w] && WOB[w].map[slot]) || slot;
 const MENTALITY = {
   def: { name: 'Savunma', att: .9, mid: .98, def: 1.08 },
   bal: { name: 'Dengeli', att: 1, mid: 1, def: 1 },
@@ -525,6 +533,7 @@ function setRole(i, k) {
   const t = G.teams[G.userTeam]; const s = FORMATIONS[t.formation].slots[i]; if (!s || !rolesFor(s).some(r => r.k === k)) return false;
   t.roles = t.roles || {}; t.roles[i] = k; return true;
 }
+function setWob(k) { const t = G.teams[G.userTeam]; if (k && !WOB[k]) return false; if (k) t.wob = k; else delete t.wob; return true; }
 function setInstr(key, v) { const t = G.teams[G.userTeam]; if (!INSTR[key] || ![-1, 0, 1].includes(v)) return false; t.ins = insOf(t); t.ins[key] = v; return true; }
 // Taktik profili: arayüzdeki "beklenen etki" çubukları (-1..+1)
 function tacticProfile(t) {
@@ -546,6 +555,8 @@ function tacticProfile(t) {
 function aiInstructions(s, o) {
   const r = (s.str.mid + s.str.att) / Math.max(1, o.str.mid + o.str.def);
   s.ins = r > 1.08 ? { press: 1, tempo: 0, width: rnd() < .5 ? 1 : 0, line: 1, runs: 0, shoot: rnd() < .3 ? 1 : 0 } : r < 0.92 ? { press: -1, tempo: rnd() < .5 ? 1 : 0, width: 0, line: -1, runs: rnd() < .4 ? 1 : 0, shoot: 0 } : { press: 0, tempo: 0, width: 0, line: 0, runs: 0, shoot: 0 };
+  const pw = CAL.aiWob == null ? 0 : CAL.aiWob; // varsayılan 0: yapay zekâ topsuz diziliş kullanmaz (denemede 0-0 ve beraberlik oranını bandın üstüne çıkardı) s.wob = null;
+  if (pw > 0) { const q = rnd(); if (r < 0.92) s.wob = q < 0.3 * pw ? 'comp' : q < 0.4 * pw ? 'back5' : null; else if (r > 1.08) s.wob = q < 0.2 * pw ? 'press' : null; }
 }
 
 // ---------------------------------------------------------------- MAÇ MOTORU
@@ -608,7 +619,7 @@ function makeSide(t, isHome) {
     team: t, home: isHome, formation: t.formation, mentality: t.mentality, ins: insOf(t.id === G.userTeam ? t : null),
     on, bench: t.bench.slice(), used: [], subs: 0,
     stats: { poss: 0, shots: 0, sot: 0, corners: 0, fouls: 0, yc: 0, rc: 0, saves: 0, xg: 0, rec: 0, att: 0, zL: 0, zC: 0, zR: 0 },
-    goals: 0, str: null,
+    goals: 0, str: null, wob: t.id === G.userTeam && WOB[t.wob] ? t.wob : null,
   };
 }
 // Tutarlılık (1-20, gizli): maç günü formu F ~ N(1, 0.12·(1-(K-1)/25)), [0.82,1.18]. Kayıtta yoksa özelliklerden türetilir.
@@ -642,7 +653,7 @@ Match.prototype.log = function (min, type, side, text, extra) {
 };
 Match.prototype.active = function (s) { return s.on.filter(m => !m.off); };
 Match.prototype.calc = function (s) {
-  const v = [0, 0, 0]; let gk = 6;
+  const v = [0, 0, 0], vo = [0, 0, 0]; let gk = 6, shifted = 0;
   for (const m of this.active(s)) {
     const p = m.p;
     let e = slotRating(p, m.pos) * (0.72 + 0.28 * m.cond / 100) * (0.94 + 0.12 * p.morale / 100) * (0.97 + 0.06 * clamp((p.form - 5.5) / 2.5, 0, 1));
@@ -650,6 +661,9 @@ Match.prototype.calc = function (s) {
     if (m.pos === 'GK') gk = e;
     const cm = mpMod(m, 'c'); const mvm = m.mv ? moveMul(p, m.mv) : null;
     CONTRIB[m.pos].forEach((c, k) => v[k] += c * e * cm[k] * (mvm ? mvm[k] : 1));
+    const op = s.wob ? outPos(m.pos, s.wob) : m.pos; let eo = e;
+    if (op !== m.pos) { shifted++; eo = e * slotRating(p, op) / Math.max(1, slotRating(p, m.pos)) * (0.9 + 0.1 * clamp((p.a.decisions + p.a.positioning) / 40, 0, 1)); }
+    CONTRIB[op].forEach((c, k) => vo[k] += c * eo * cm[k] * (mvm ? mvm[k] : 1));
   }
   const fm = FORMATIONS[s.formation].mod, mm = MENTALITY[s.mentality]; const ha = s.home && !s.neutral ? CAL.home : 1;
   const I = s.ins || { press: 0, tempo: 0, width: 0, line: 0 };
@@ -657,7 +671,10 @@ Match.prototype.calc = function (s) {
   const im = { mid: 1 + 0.035 * I.press - 0.03 * I.tempo + 0.02 * I.line - 0.02 * (I.runs || 0) * ((I.runs || 0) < 0 ? 1 : 0.5), def: 1 - 0.02 * I.press - 0.025 * I.line + 0.015 * -I.width + sweeper - (I.line < 0 ? -0.02 : 0), att: 1 + 0.02 * I.tempo + 0.01 * I.width };
   const sm = s.mul || 1; const gu = s.gkUp ? [0.85, 1.03, 1.1] : [1, 1, 1];
   s.str = { def: v[0] / REF[0] * fm.def * mm.def * ha * im.def * sm * gu[0], mid: v[1] / REF[1] * fm.mid * mm.mid * ha * im.mid * sm * gu[1], att: v[2] / REF[2] * fm.att * mm.att * ha * im.att * sm * gu[2], gk };
-  s.pressQ = (this.active(s).reduce((a, m) => a + (m.pos === 'GK' ? 0 : (m.p.a.workrate + m.p.a.stamina) / 2 + (mpRole(m).press || 0) * 100), 0) / 10) / 12;
+  s.str.od = s.wob ? s.str.def * Math.pow(Math.max(0.5, vo[0] / Math.max(1e-6, v[0])), CAL.wobK) : s.str.def; // topsuz savunma gücü (WIBWOB)
+  if (shifted) s.str.att *= 1 - Math.min(0.06, 0.015 * shifted); // geçiş cezası
+  if (s.wob) { s.str.mid *= WOB[s.wob].mid; s.str.att *= WOB[s.wob].att; }
+  s.pressQ = (s.wob ? WOB[s.wob].q : 1) * (this.active(s).reduce((a, m) => a + (m.pos === 'GK' ? 0 : (m.p.a.workrate + m.p.a.stamina) / 2 + (mpRole(m).press || 0) * 100), 0) / 10) / 12;
 };
 Match.prototype.label = function (min) {
   if (this.half === 1 && min > 45) return '45+' + (min - 45);
@@ -679,7 +696,7 @@ Match.prototype.step = function () {
   for (const s of [H, A]) for (const x of this.active(s)) {
     const I = s.ins || {};
     const drain = (0.13 + (20 - x.p.a.stamina) * 0.012) * (s.mentality === 'att' ? 1.1 : 1) * (x.pos === 'GK' ? 0.3 : 1) * (1 + 0.12 * (I.press || 0) + 0.06 * (I.tempo || 0)) * mpMod(x, 'dr') * (x.mv && MOVES[x.mv] ? MOVES[x.mv].dr : 1) * ((I.runs || 0) > 0 && (WINGS.test(x.pos) || x.pos === 'DR' || x.pos === 'DL') ? 1.07 : 1);
-    x.cond = Math.max(20, x.cond - drain);
+    x.cond = Math.max(20, x.cond - drain * (s.wob && outPos(x.pos, s.wob) !== x.pos ? 1.15 : 1));
   }
   if (m % 5 === 0) { this.calc(H); this.calc(A); }
   // topa sahip olma
@@ -723,7 +740,7 @@ Match.prototype.step = function () {
   return this.events.slice(start);
 };
 Match.prototype.attack = function (att, def, lab, counter) {
-  let ratio = att.str.att / Math.max(10, def.str.def);
+  let ratio = att.str.att / Math.max(10, def.str.od != null ? def.str.od : def.str.def);
   const AI = att.ins || {}, DI = def.ins || {};
   const wideW = this.active(att).reduce((a, x) => a + (mpMod(x, 'cx') - 1), 0) * 0.06;
   const fl = rnd(); const wide = fl < 0.42 * FORMATIONS[att.formation].width * (1 + 0.3 * (AI.width || 0) + wideW);
@@ -778,7 +795,7 @@ const RUNS = { k: 0.025, cap: 0.14, high: 2.4, off: 0.04 };
 const LONG = { base: 0.22, hi: 1.5, deep: 1.5, patience: 1.1, lo: 0.25, early: 0.12, on: [0.14, 0.014, 0.42], goal: 0.2, blk: 0.3 };
 const HOME_ADV = 1.07; // bkz. CAL.home
 // Gerçek veri kalibrasyonu (football-data.co.uk, 2021-22…2025-26, 5 lig × 5 sezon; Opta uzaktan şut payı): bkz. REAL_STATS
-const CAL = { dayF: 0.6, home: HOME_ADV, possK: 1.85, trail: 1.12, lead: 0.95, ratioExp: 0.97, yel2: 0.26, corSh: 0.2, chance: 0.72, on: 0.93, goal: 1.56, cor: 1.47, yel: 1.52, red: 0.45, foul: 1.15, late: 0.88, lg: { ENG: 0.855, ESP: 0.855, ITA: 0.91, GER: 1.115, TUR: 1.07 } };
+const CAL = { wobK: 1.6, dayF: 0.6, home: HOME_ADV, possK: 1.85, trail: 1.12, lead: 0.95, ratioExp: 0.97, yel2: 0.26, corSh: 0.2, chance: 0.72, on: 0.93, goal: 1.56, cor: 1.47, yel: 1.52, red: 0.45, foul: 1.15, late: 0.88, lg: { ENG: 0.855, ESP: 0.855, ITA: 0.91, GER: 1.115, TUR: 1.07 } };
 const LONG_W = { ST: 1.4, AMC: 3, AMR: 2.2, AML: 2.2, MC: 2.6, MR: 1.6, ML: 1.6, DM: 1.5, DR: .5, DL: .5, DC: .35, GK: 0 };
 Match.prototype.shooterSkill = function (x, kind) {
   const a = x.p.a; const base = kind === 'header' ? a.heading * .6 + a.strength * .2 + a.positioning * .2 : kind === 'long' ? a.technique * .45 + a.finishing * .35 + a.composure * .2 : a.finishing * .55 + a.composure * .25 + a.technique * .2;
@@ -964,8 +981,9 @@ Match.prototype.aiSubs = function (s, lab) {
     if (tired && (tired.cond < 72 || tired.rating < 6.0)) { const b = best(tired.pos); if (b && slotRating(b, tired.pos) > slotRating(tired.p, tired.pos) * 0.82) this.doSub(s, tired, b, lab); }
   }
 };
-Match.prototype.setTactics = function (side, formation, mentality, ins) {
+Match.prototype.setTactics = function (side, formation, mentality, ins, wob) {
   const s = side === 'h' ? this.h : this.a;
+  if (wob !== undefined) s.wob = WOB[wob] ? wob : null;
   if (ins) s.ins = Object.assign({}, s.ins, ins);
   if (formation && formation !== s.formation) {
     s.formation = formation;
@@ -2734,7 +2752,7 @@ function tacComplexity(t) {
   const nIns = INSTR_KEYS.filter(k => I[k]).length;
   const nRoles = rk.filter((k, i) => k !== rolesFor(slots[i])[0].k).length;
   const nMv = Object.keys(movesOf(t)).length; const pl = matchPlanOf(t); const nPl = Object.values(pl).filter(v => v).length;
-  const cx = nIns + nRoles * 0.5 + nMv * 0.6 + nPl * 0.5;
+  const cx = nIns + nRoles * 0.5 + nMv * 0.6 + nPl * 0.5 + (WOB[t.wob] ? 1.5 : 0);
   const xs = t.lineup.map(id => G.players[id]).filter(Boolean);
   const ment = xs.length ? xs.reduce((a, p) => a + (p.a.decisions + p.a.positioning + p.a.vision) / 3, 0) / xs.length : 10;
   const cap = Math.round((1.5 + ment / 2.6) * 10) / 10;
@@ -3128,7 +3146,7 @@ Object.assign(CM, {
   offerContract, sellToOffer, staffOf, coachName, takeOverCoach, negKey, STAFF_ROLES, acceptSellerCounter, sellerCounter, processPendingSales, perfIndex, perfLabel, counterOffer, counterLeft, COUNTER_MAX, roundMoney, finBase, TICKET, FACILITY_MAX, facilitiesOf, ticketPrice, fansOf, attendanceRate, gateIncome, upkeepSeason, tvIncome, weeklyCashFlow, scoutReport, applyScoutPlan, MATCH_PLAN, matchPlanOf, setMatchPlan, mediaOf, pressConference, pressAnswer, postAnswer, mediaLabel, isDerby, DERBIES, EURO_WEEKS, EURO_DEF, setupEuro, euroWeekTies, euroGroupTable, euroStatus, euroUserTie, euroDone, playEuroWeek, trainFacilityCost, stadiumCost, upgradeFacility, trainFacEffect, setTicket, sponsorOffers, setupSponsor, chooseSponsor, boardRequest, confAdd, weeklyEconomy,
   willingToJoin, preEligible, settlePreContracts, aiPreContracts, swapWorth, PAY_PLANS, SELL_ON, normDeal, dealUpfront, dealWorth, payClause, naturalRole, interestOf, toggleShortlist, ROLE_ORDER,
   CLAUSE_MULT, normTerms, contractWorth, LOAN_SHARES, loanAsk, loanEval, loanIn, loanOut, returnLoan, exerciseOption, loanListToggle, settleLoans, weeklyTransfers, ceilMoney, settlePayables, weeksLeft, releasePlayer, releaseCost, endSeason, startNewSeason, jobOffers, seasonLabel,
-  exportPack, applyPack, knowledge, maskRange, setCommentary, consOf, setNote, surgeryInfo, surgery, serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,
+  WOB, outPos, setWob, exportPack, applyPack, knowledge, maskRange, setCommentary, consOf, setNote, surgeryInfo, surgery, serialize, load, isKeyPlayer, wageBill, boardTarget, available, pushNews,
   board, BOARD_MAX_MISS, negInfo, weekTies, cupStatus,
   TRAINING, trainingOf, setTraining, squadRoles, ROLE_EXPECT, ptRatio, moraleLabel, talkTo, teamHarmony, MID_SEASON_DEV, BUDGET_RATE, budgetTransfer, academyOf, academyCost, upgradeAcademy, academyOutlook, ACADEMY_MAX,
 });
