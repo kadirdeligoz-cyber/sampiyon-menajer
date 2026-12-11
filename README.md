@@ -289,3 +289,15 @@ Türkiye Kupası turlarında kullanıcının takımı kuradaysa ana ekranda kura
   - "Gerideyken yüklen" (65' ya da 50'den sonra) ve "Öndeyken skoru koru" (75' ya da 60'tan sonra).
   - Maç başına bir kez devreye girer, maçın akışına işaretlenir.
   - Taktik ekranında ve rakip analizinde ayarlanır.
+
+## Görsel arayüz (v20)
+
+Tür konvansiyonları (koyu panel, yan menü, yoğun kadro tablosu, 2B maç görünümü) kullanıldı; hiçbir ticari oyunun arayüzü, logosu veya görselleri kopyalanmadı.
+
+- **Kulüp teması:** seçilen kulübün renkleri (`--club1/--club2`) üst bar, arka plan ışımaları ve hub kartlarına uygulanır; çok açık renkte otomatik takas.
+- **Masaüstü (≥1024px):** sol yan menü (ana sekmeler + ikincil ekranlar), 2 sütunlu ekran düzeni, canlı maçta akış sağda, taktikte saha sabit.
+- **Kadro tablosu (masaüstü):** 8 renk kodlu özellik ekseni, kondisyon çubuğu, moral, form, maç/gol, değer, sözleşme, durum. Mobilde kart listesi.
+- **Oyuncu profili:** 8 eksenli radar (kaleciye özel eksen seti, kadrodaki aynı pozisyon grubu ortalaması kesikli çizgiyle) ve pozisyon haritası.
+- **2B maç görünümü:** motorun yalnızca görsel `m.vis` durumu (top tarafı, bölge, olay türü) ile oyuncu dizilimi ve top hareketi; rastgelelik tüketmez, maç sonuçlarını değiştirmez.
+- **Portreler:** oyuncu id'sinden türetilen prosedürel, kurgusal SVG yüzler (gerçek kişilere benzetme amacı yok), kulüp renginde forma.
+- **Maç öncesi kartı:** iki arma, iç saha/deplasman/tarafsız etiketi.

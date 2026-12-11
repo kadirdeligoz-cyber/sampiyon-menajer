@@ -32,7 +32,7 @@ const path = require('path');
   await click('#tabs [data-k=hub]'); await click('[data-act=go][data-s=training]'); await click('[data-act=training][data-k=heavy]'); await shot('04f-antrenman'); await noHScroll('training'); step('antrenman: yoğun');
   await click('#tabs [data-k=hub]');
   await click('#tabs [data-k=squad]'); await shot('05-kadro'); await noHScroll('squad');
-  await click('[data-act=player]'); await shot('06-oyuncu'); await noHScroll('player');
+  await click('[data-act=player]:visible'); await shot('06-oyuncu'); await noHScroll('player');
   await pg.locator('text=Moral ve rol').scrollIntoViewIfNeeded(); await shot('06b-moral');
   await click('[data-act=talk][data-k=praise]'); step('görüşme: ' + (await pg.locator('#toast').innerText().catch(() => '')));
   await click('#tabs [data-k=tactics]'); await click('[data-act=form][data-f="4-3-3"]'); await shot('07-taktik'); await noHScroll('tactics');

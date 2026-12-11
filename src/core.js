@@ -145,7 +145,7 @@ const NAMES = {
   FOR: [['Rodrigo', 'Thiago', 'Felipe', 'Lucas', 'Mateus', 'Kofi', 'Moussa', 'Ibrahima', 'Sekou', 'Yaw', 'Nikola', 'Marko', 'Luka', 'Ivan', 'Dusan', 'Pieter', 'Joris', 'Lars', 'Mikkel', 'Andrei', 'Bogdan', 'Tomasz', 'Jakub', 'Sami', 'Juan', 'Facundo', 'Nicolás'],
     ['Silva', 'Souza', 'Oliveira', 'Pereira', 'Mensah', 'Diallo', 'Traoré', 'Koné', 'Asante', 'Petrović', 'Jovanović', 'Horvat', 'Novak', 'De Vries', 'Janssen', 'Andersen', 'Nielsen', 'Popescu', 'Ionescu', 'Kowalski', 'Nowak', 'Virtanen', 'Fernández', 'Acosta', 'Benítez', 'Sosa']],
 };
-const NAT_TR = { ENG: 'İngiltere', ESP: 'İspanya', ITA: 'İtalya', GER: 'Almanya', TUR: 'Türkiye', FOR: 'Yabancı',
+const NAT_TR = { GNB: 'Gine-Bissau', UAE: 'BAE', JOR: 'Ürdün', LBR: 'Liberya', CUW: 'Curaçao', AZE: 'Azerbaycan', MAD: 'Madagaskar', SYR: 'Suriye', COM: 'Komorlar', ENG: 'İngiltere', ESP: 'İspanya', ITA: 'İtalya', GER: 'Almanya', TUR: 'Türkiye', FOR: 'Yabancı',
   ALB: 'Arnavutluk', ALG: 'Cezayir', ANG: 'Angola', ARG: 'Arjantin', ARM: 'Ermenistan', AUS: 'Avustralya', AUT: 'Avusturya', BEL: 'Belçika', BEN: 'Benin', BFA: 'Burkina Faso',
   BIH: 'Bosna-Hersek', BRA: 'Brezilya', BUL: 'Bulgaristan', CAN: 'Kanada', CHA: 'Çad', CHI: 'Şili', CIV: 'Fildişi Sahili', CMR: 'Kamerun', COD: 'DR Kongo', CGO: 'Kongo',
   COL: 'Kolombiya', CPV: 'Yeşil Burun', CRO: 'Hırvatistan', CTA: 'Orta Afrika', CZE: 'Çekya', DEN: 'Danimarka', DOM: 'Dominik C.', ECU: 'Ekvador', EGY: 'Mısır', EQG: 'Ekvator Ginesi',
@@ -661,7 +661,7 @@ Match.prototype.step = function () {
   // önde baskı: top kapma ve hızlı hücum
   const pq = (0.03 * (1 + (def.ins.press || 0)) + this.active(def).reduce((a, x) => a + (mpRole(x).press || 0), 0) * 0.5) * clamp(def.pressQ || 1, 0.7, 1.3);
   if (pq > 0 && rnd() < pq) { def.stats.rec++; [att, def] = [def, att]; counter = true; }
-  att.stats.poss++;
+  att.stats.poss++; this.vis = { s: (att.home ? 'h' : 'a'), z: 'C', k: 'pos', min: this.minute }; // 2D maç görünümü için (rastgelelik tüketmez)
   const bk = Math.min(19, Math.floor((this.half === 1 ? Math.min(m, 45) - 1 : 45 + Math.min(m - 45, 45) - 1) / 5));
   const T = this.tl[bk] || (this.tl[bk] = { hp: 0, ap: 0, hx: 0, ax: 0 }); T[att === H ? 'hp' : 'ap']++;
   this._bk = T;
@@ -715,7 +715,7 @@ Match.prototype.attack = function (att, def, lab, counter) {
     else ratio *= 1.03;
     const wd = wings.reduce((a, x) => a + x.p.a.decisions, 0) / wings.length;
     if (!wide && rnd() < clamp(RUNS.off - (wd - 10) * 0.004, 0.015, 0.08) * (DI.line > 0 ? 1.4 : 1)) { // ofsayt
-      att.stats.att++; att.stats.off = (att.stats.off || 0) + 1;
+      att.stats.att++; att.stats.off = (att.stats.off || 0) + 1; if (this.vis) this.vis.k = 'off';
       if (this.opts.commentary) this.log(lab, 'flow', att, tpl('offside', { P: sname(pick(wings).p) }));
       return;
     }
@@ -726,6 +726,7 @@ Match.prototype.attack = function (att, def, lab, counter) {
   const pChance = clamp(CAL.chance * lateLevel * gs * 0.42 * Math.pow(ratio, CAL.ratioExp) * (AI.tempo > 0 ? 0.9 : AI.tempo < 0 ? 1.08 : 1) * ((AI.shoot || 0) < 0 ? LONG.patience : 1), 0.1, 0.8);
   const creator = this.pickPlayer(att, x => wide ? (x.pos.match(/^(MR|ML|AMR|AML|DR|DL)$/) ? 3 : .4) * x.p.a.crossing * mpMod(x, 'cx') : (CONTRIB[x.pos][1] * x.p.a.passing + .1) * mpMod(x, 'cr'));
   if (wide) { if (creator && creator.pos.endsWith('L')) att.stats.zL++; else att.stats.zR++; } else att.stats.zC++;
+  this.vis = { s: (att.home ? 'h' : 'a'), z: wide ? (creator && creator.pos.endsWith('L') ? 'L' : 'R') : 'C', k: 'att', min: this.minute };
   if (this.opts.commentary && rnd() < 0.35) {
     const side = wide ? (creator.pos.endsWith('L') ? 'attackL' : 'attackR') : 'attackC';
     this.log(lab, 'chance', att, tpl(side, { T: att.team.name, P: sname(creator.p) }));
@@ -766,6 +767,7 @@ Match.prototype.shot = function (att, def, lab, creator, kind) {
   if (!shooter) return;
   const isFar = !!(far && WINGS.test(shooter.pos) && shooter.pos.endsWith(far));
   if (isFar && this.opts.commentary && rnd() < 0.5) this.log(lab, 'chance', att, tpl('farPost', { P: sname(shooter.p) }).trim());
+  if (this.vis) this.vis.k = 'shot';
   this._kind = isFar ? 'farpost' : kind === 'corner' ? 'corner' : header ? 'header' : kind || 'open';
   if (G._bal) G._bal.cur.shots[this._kind] = (G._bal.cur.shots[this._kind] || 0) + 1;
   att.stats.shots++;
@@ -786,7 +788,7 @@ Match.prototype.shot = function (att, def, lab, creator, kind) {
       const assister = creator && creator !== shooter && rnd() < 0.75 ? creator : null;
       this.goal(att, def, lab, shooter, assister, header ? 'GOL! {P} kafayla filelere gönderdi!' : null);
     } else {
-      def.stats.saves++; const g = this.gk(def); if (g) g.rating += 0.25;
+      def.stats.saves++; const g = this.gk(def); if (g) g.rating += 0.25; if (this.vis) this.vis.k = 'save';
       this.log(lab, 'save', att, tpl('save', { P: sname(shooter.p), K: sname(g && g.p) }));
       shooter.rating += 0.05;
       if (rnd() < 0.3 * CAL.cor) this.corner(att, def, lab);
@@ -800,7 +802,7 @@ Match.prototype.shot = function (att, def, lab, creator, kind) {
 Match.prototype.wideRunners = function (s) { const w = this.active(s).filter(x => WINGS.test(x.pos)); return w.length ? w : this.active(s).filter(x => x.pos === 'DR' || x.pos === 'DL'); };
 Match.prototype.longShot = function (att, def, lab, creator) {
   const shooter = this.pickPlayer(att, x => LONG_W[x.pos] * Math.sqrt(x.p.a.technique * x.p.a.finishing) / 10 * (x === creator ? .6 : 1));
-  if (!shooter) return; att.stats.shots++; att.stats.long = (att.stats.long || 0) + 1; this._kind = 'long';
+  if (!shooter) return; att.stats.shots++; att.stats.long = (att.stats.long || 0) + 1; this._kind = 'long'; this.vis = { s: (att.home ? 'h' : 'a'), z: 'C', k: 'long', min: this.minute };
   if (G._bal) G._bal.cur.shots.long = (G._bal.cur.shots.long || 0) + 1;
   const sk = this.shooterSkill(shooter, 'long');
   if (rnd() < LONG.blk) { this.addXg(att, 0.008); if (this.opts.commentary) this.log(lab, 'shot', att, tpl('shotBlock', { P: sname(shooter.p) })); if (rnd() < 0.45 * CAL.cor) this.corner(att, def, lab); return; }
@@ -819,6 +821,7 @@ Match.prototype.addXg = function (s, v) { s.stats.xg += v; if (this._bk) this._b
 Match.prototype.snap = function () { const f = s => ({ poss: s.stats.poss, xg: s.stats.xg, shots: s.stats.shots, att: s.stats.att }); return { h: f(this.h), a: f(this.a) }; };
 Match.prototype.mark = function (s, type, text) { this.marks.push({ min: this.label(this.minute), m: this.minute + (this.half === 2 ? 0 : 0), half: this.half, side: s ? (s.home ? 'h' : 'a') : null, type, text, snap: this.snap() }); };
 Match.prototype.goal = function (att, def, lab, shooter, assister, txt) {
+  this.vis = Object.assign(this.vis || { z: 'C' }, { s: (att.home ? 'h' : 'a'), k: 'goal', min: this.minute });
   att.goals++; shooter.goals++; shooter.rating += 1.0;
   if (assister) { assister.assists++; assister.rating += 0.5; }
   const g = this.gk(def); if (g) g.rating -= 0.3;
@@ -841,6 +844,7 @@ Match.prototype.resolveVar = function () {
   this.log(this.label(this.minute), 'var', att, 'VAR incelemesi: gol ' + pick(['ofsayt', 'faul', 'elle oynama']) + ' gerekçesiyle iptal edildi (' + sname(shooter.p) + ')! Skor ' + this.h.goals + '-' + this.a.goals + '.');
 };
 Match.prototype.corner = function (att, def, lab) {
+  this.vis = { s: (att.home ? 'h' : 'a'), z: this.vis && this.vis.z !== 'C' ? this.vis.z : (this.minute % 2 ? 'L' : 'R'), k: 'cor', min: this.minute };
   att.stats.corners++;
   if (this.opts.commentary && rnd() < .7) this.log(lab, 'corner', att, tpl('corner', { T: att.team.name }));
   if (rnd() < CAL.corSh) this.shot(att, def, lab, this.pickPlayer(att, x => x.p.a.crossing), 'corner');
@@ -855,6 +859,7 @@ Match.prototype.penalty = function (att, def, lab) { this._kind = 'pen'; if (G._
   else { const g = this.gk(def); if (rnd() < .6) { att.stats.sot++; def.stats.saves++; if (g) g.rating += .6; } this.log(lab, 'save', att, tpl('penMiss', { P: sname(taker.p), K: sname(g && g.p) })); }
 };
 Match.prototype.foul = function (def, att, lab) {
+  this.vis = { s: (att.home ? 'h' : 'a'), z: 'C', k: 'foul', min: this.minute };
   const d = this.pickPlayer(def, x => CONTRIB[x.pos][0] + .2 + (x.p.a.tackling < 10 ? .3 : 0));
   if (!d) return;
   def.stats.fouls++;

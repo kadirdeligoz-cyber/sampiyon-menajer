@@ -174,3 +174,159 @@ table.t td.pts { font-weight: 700; color: var(--fg); }
 .slot .rl { display: block; font-size: 9px; line-height: 1.1; opacity: .85; max-width: 74px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev.var { background: rgba(80,150,255,.12); } .ev.var .x { color: var(--info); font-weight: 600; }
 .pitch .mvs { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+/* 2D maç görünümü */
+.p2d-card { padding: 8px; gap: 6px; }
+.p2d { width: 100%; height: auto; display: block; border-radius: 6px; }
+.p2d .pl { transition: transform .32s ease-out; }
+.p2d .ball { transition: transform .26s ease-in-out; }
+.p2flash { font: 700 11px var(--f-disp); fill: var(--acc); opacity: 0; letter-spacing: .1em; }
+.p2flash.on { opacity: 1; animation: p2f .9s ease-out 2; }
+@keyframes p2f { 0% { font-size: 6px } 50% { font-size: 12px } 100% { font-size: 11px } }
+.p2leg { display: flex; align-items: center; gap: 8px; }
+.p2leg i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px solid; vertical-align: -1px; margin: 0 4px; }
+@media (prefers-reduced-motion: reduce) { .p2d .pl, .p2d .ball { transition: none; } .p2flash.on { animation: none; } }
+/* oyuncu profili */
+.prof { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; align-items: center; }
+.radar { width: 100%; height: auto; overflow: visible; }
+.radar .rl { font: 600 6.2px var(--f-body); fill: var(--mut); }
+.radar .rl tspan { font-weight: 700; }
+.radar .v1 { fill: #e88a7f; } .radar .v2 { fill: #e9d27a; } .radar .v3 { fill: #b9e08a; } .radar .v4 { fill: #52d68f; }
+.posmap { width: 100%; max-width: 150px; height: auto; justify-self: center; }
+.posmap .pm { font: 600 4.4px var(--f-body); fill: rgba(255,255,255,.85); }
+
+/* =====================================================================
+   SKIN v2 — "Stadyum gecesi": gece mavisi zemin, amber + turkuaz vurgu,
+   kulüp renkleri (--club1/--club2) arayüze akar. Menajer türünün yoğun veri
+   kalıpları; kendi görsel kimliği.
+   ===================================================================== */
+:root {
+  --bg: #070b14; --bg2: #0c1220; --panel: #121a2c; --panel2: #1a2540; --line: #243152;
+  --fg: #eef2fb; --mut: #8d9aba; --acc: #ffb627; --acc-ink: #1d1300; --acc2: #22d3c5;
+  --good: #34d987; --warn: #ffc53d; --bad: #ff5d62; --info: #5aa9ff;
+  --club1: #1f3b73; --club2: #ffb627; --r: 12px;
+  --shadow: 0 10px 28px rgba(0,0,0,.38), 0 1px 0 rgba(255,255,255,.04) inset;
+}
+body { background:
+  radial-gradient(900px 520px at 12% -8%, color-mix(in srgb, var(--club1) 38%, transparent), transparent 70%),
+  radial-gradient(800px 600px at 110% 10%, color-mix(in srgb, var(--club2) 14%, transparent), transparent 65%),
+  linear-gradient(180deg, #0a1020, var(--bg) 420px) fixed; background-color: var(--bg); }
+#app { background: none; }
+#top { background: linear-gradient(90deg, color-mix(in srgb, var(--club1) 70%, #000) 0%, color-mix(in srgb, var(--club1) 28%, var(--bg2)) 55%, var(--bg2) 100%);
+  border-bottom: 0; box-shadow: 0 3px 0 var(--club2), 0 8px 22px rgba(0,0,0,.45); backdrop-filter: blur(8px); }
+#top h1 { font-size: 23px; letter-spacing: .04em; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+#top .sub { color: rgba(238,242,251,.72); }
+.topcrest { display: grid; place-items: center; filter: drop-shadow(0 2px 6px rgba(0,0,0,.5)); }
+
+h2 { color: var(--fg); font-size: 17px; letter-spacing: .08em; display: flex; align-items: center; gap: 8px; }
+h2::before { content: ""; width: 4px; height: 16px; border-radius: 2px; background: linear-gradient(var(--acc), var(--club2)); flex: none; }
+.card { background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,0) 90px), var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: var(--r); }
+.card > h2:first-child, .card > .row:first-child > h2 { margin-bottom: 2px; }
+.list, .tscroll { background: var(--panel); box-shadow: var(--shadow); border-color: var(--line); }
+.li { transition: background .15s; }
+.li:hover { background: rgba(255,255,255,.04); }
+.li.me { background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 18%, transparent), transparent); }
+
+.btn { background: linear-gradient(180deg, #223056, #1a2540); border-color: #2c3b64; box-shadow: 0 2px 0 rgba(0,0,0,.35); transition: filter .15s, transform .05s; }
+.btn:hover { filter: brightness(1.12); }
+.btn.pri { background: linear-gradient(180deg, #ffc94d, #ffa411); border-color: #ffb627; color: var(--acc-ink); box-shadow: 0 4px 14px rgba(255,170,30,.28), 0 2px 0 #b36d00; }
+.chip { background: #141d33; border-color: #2a3860; }
+.chip.on { background: linear-gradient(180deg, #ffc94d, #ffa411); box-shadow: 0 3px 10px rgba(255,170,30,.25); }
+.tag { background: #1b2643; }
+
+/* yetenek rozeti ve nitelik renkleri */
+.ab { color: #fff; border-radius: 7px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
+.ab.t1 { background: linear-gradient(180deg, #2fd07f, #16955a); } .ab.t2 { background: linear-gradient(180deg, #9ccf3e, #5f8f1f); }
+.ab.t3 { background: linear-gradient(180deg, #ffbe3d, #c77d0a); color: #1d1300; } .ab.t4 { background: linear-gradient(180deg, #ff6f6a, #b8302f); }
+.v1 { color: #ff7272; } .v2 { color: #ffd166; } .v3 { color: #b8e65d; } .v4 { color: #2ee6a6; }
+.attrs .a { border-bottom: 1px solid rgba(141,154,186,.12); align-items: center; padding-block: 3px; }
+.attrs .a b { min-width: 30px; text-align: center; border-radius: 5px; padding: 1px 0; background: rgba(255,255,255,.04); }
+.attrs .a b.v4 { background: rgba(46,230,166,.14); } .attrs .a b.v3 { background: rgba(184,230,93,.1); } .attrs .a b.v1 { background: rgba(255,114,114,.12); }
+.attrs .grp h2 { color: var(--acc2); }
+.attrs .grp h2::before { background: var(--acc2); }
+.pos { border: 1px solid rgba(255,255,255,.08); }
+.pos.K { background: rgba(242,211,77,.14); } .pos.D { background: rgba(90,169,255,.14); } .pos.O { background: rgba(52,217,135,.14); } .pos.F { background: rgba(255,93,98,.14); }
+.bar { background: #0b1120; } .bar i { background: linear-gradient(90deg, var(--acc2), var(--good)); }
+
+/* portre */
+.face { flex: none; border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, var(--club2) 55%, transparent), 0 3px 10px rgba(0,0,0,.4); }
+.phead { background: linear-gradient(120deg, color-mix(in srgb, var(--club1) 45%, var(--panel)) 0%, var(--panel) 60%); }
+.phead .face { box-shadow: 0 0 0 3px var(--club2), 0 6px 18px rgba(0,0,0,.5); }
+
+/* sonraki maç */
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: 8px 0 4px; }
+.vs > b { display: flex; flex-direction: column; align-items: center; font: 700 11px var(--f-disp); letter-spacing: .2em; color: var(--mut); }
+.vs > b span { font: 800 30px/1 var(--f-disp); color: var(--acc); letter-spacing: .06em; text-shadow: 0 0 18px rgba(255,182,39,.45); }
+.vs svg { filter: drop-shadow(0 6px 12px rgba(0,0,0,.5)); }
+
+/* skorbord ve saha */
+.score .sc { background: linear-gradient(180deg, #05080f, #0d1424); border: 1px solid #2c3b64; color: var(--acc); text-shadow: 0 0 16px rgba(255,182,39,.55); box-shadow: inset 0 0 0 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.4); }
+.pitch { background: repeating-linear-gradient(180deg, #1f6a43 0 10%, #1b5f3c 10% 20%); border-color: #2c6b4a; box-shadow: inset 0 0 60px rgba(0,0,0,.35), var(--shadow); }
+.slot .dot { background: radial-gradient(circle at 35% 30%, #fff, #e6e9f2); border-color: var(--club2); }
+.p2d { box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 8px 22px rgba(0,0,0,.45); }
+.dbar i:first-child { background: linear-gradient(90deg, var(--acc), #ffd166); } .dbar i:last-child { background: linear-gradient(90deg, #7cc0ff, var(--info)); }
+.ev.goal { background: linear-gradient(90deg, rgba(255,182,39,.22), transparent); }
+
+/* tablolar */
+table.t th { background: #10182b; color: var(--mut); text-transform: uppercase; }
+table.t td { border-top-color: rgba(36,49,82,.7); }
+table.t tbody tr:hover td { background: rgba(255,255,255,.035); }
+table.t tr.me td { background: color-mix(in srgb, var(--club1) 30%, transparent); }
+table.t tr[data-act] { cursor: pointer; }
+table.t.big td { padding: 6px 6px; } table.t.big th { padding: 8px 6px; }
+table.t td.ac { font: 700 14px var(--f-disp); text-align: center; }
+table.t tr.xi td:first-child { box-shadow: inset 3px 0 var(--acc); }
+.cond { display: inline-block; min-width: 42px; padding: 1px 6px; border-radius: 4px; font: 700 12px var(--f-disp); background: linear-gradient(90deg, var(--k) var(--c), rgba(255,255,255,.06) var(--c)); color: #07101e; text-align: center; }
+.sqtable { display: none; }
+
+/* alt menü (mobil) */
+#tabs { background: rgba(12,18,32,.86); backdrop-filter: blur(14px); border-top: 1px solid #243152; }
+#tabs button { position: relative; }
+#tabs button.on { color: var(--acc); }
+#tabs button.on::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--acc); box-shadow: 0 0 12px var(--acc); }
+#modal { backdrop-filter: blur(3px); background: rgba(3,6,12,.7); }
+#modal .sheet { background: linear-gradient(180deg, #141d33, var(--bg2) 160px); border-color: #2a3860; }
+.hero .logo { background: linear-gradient(180deg, #fff 30%, #9fb3dd); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero .logo span { -webkit-text-fill-color: var(--acc); }
+
+/* ---------- masaüstü: kenar menü + çok sütun ---------- */
+@media (min-width: 1024px) {
+  body.ingame #app { max-width: none; margin-left: 236px; }
+  #app { max-width: 1280px; }
+  #view { padding: 22px 28px 40px; max-width: 1320px; width: 100%; margin: 0 auto; }
+  #view.cols { display: block; columns: 2 520px; column-gap: 18px; }
+  #view.cols > * { break-inside: avoid; margin-bottom: 16px; }
+  #view.cols > h2 { break-after: avoid; margin-top: 4px; }
+  #view.cols > .card[style*="sticky"] { position: static !important; }
+  #top { padding-left: 28px; padding-right: 28px; min-height: 62px; }
+  #top h1 { font-size: 27px; }
+  #tabs { top: 0; bottom: 0; right: auto; width: 236px; flex-direction: column; justify-content: flex-start; border-top: 0; border-right: 1px solid #243152;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--club1) 55%, #0a0f1c), #0a0f1c 280px); padding: 0; }
+  #tabs::before { content: "ŞAMPİYON MENAJER"; display: block; padding: 22px 22px 18px; font: 800 22px/1 var(--f-disp); letter-spacing: .06em; color: #fff; border-bottom: 3px solid var(--club2); }
+  #tabs .in { grid-template-columns: 1fr; max-width: none; padding: 12px 10px; gap: 4px; }
+  #tabs button { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; font-size: 16px; border-radius: 10px; }
+  #tabs button:hover { background: rgba(255,255,255,.05); color: var(--fg); }
+  #tabs button.on { background: linear-gradient(90deg, rgba(255,182,39,.18), rgba(255,182,39,.02)); }
+  #tabs button.on::before { top: 10px; bottom: 10px; left: 0; right: auto; width: 3px; height: auto; border-radius: 0 3px 3px 0; }
+  #modal { align-items: center; }
+  #modal .sheet { max-width: 640px; border-radius: 16px; border-bottom: 1px solid #2a3860; max-height: 86vh; }
+  #toast { bottom: 28px; }
+  .sqtable { display: block; } .sqlist { display: none; }
+  body[data-screen="live"] #view { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+  body[data-screen="live"] #view > .card:first-child, body[data-screen="live"] #view > .p2d-card { grid-column: 1; }
+  body[data-screen="live"] #view > * { grid-column: span 1; }
+  body[data-screen="live"] #view > .card:first-child { grid-column: 1 / -1; position: static !important; }
+  body[data-screen="live"] #view > .feed { grid-column: 2; grid-row: 2 / span 4; max-height: 74vh; overflow-y: auto; }
+  body[data-screen="tactics"] #view { display: grid; grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); column-gap: 22px; align-items: start; }
+  body[data-screen="tactics"] #view > * { grid-column: 2; }
+  body[data-screen="tactics"] #view > .chips:nth-of-type(1), body[data-screen="tactics"] #view > .pitch { grid-column: 1; }
+  body[data-screen="tactics"] #view > .pitch { grid-row: 2 / span 8; position: sticky; top: 84px; }
+}
+.side2 { display: none; }
+body[data-screen="hub"] #view > .card:first-child { background: linear-gradient(125deg, color-mix(in srgb, var(--club1) 55%, var(--panel)) 0%, var(--panel) 62%); border-color: color-mix(in srgb, var(--club2) 40%, var(--line)); }
+@media (min-width: 1024px) {
+  .side2 { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 20px; border-top: 1px solid rgba(255,255,255,.07); margin: 0 10px; }
+  .side2 button { background: none; border: 0; text-align: left; padding: 8px 14px; border-radius: 8px; color: var(--mut); font: 600 14px var(--f-body); cursor: pointer; }
+  .side2 button:hover { color: var(--fg); background: rgba(255,255,255,.05); }
+  .side2 button.on { color: var(--acc); background: rgba(255,182,39,.1); }
+  #tabs { overflow-y: auto; }
+}
