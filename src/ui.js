@@ -443,12 +443,21 @@ function teCard(t, compact) {
 }
 function pitchHTML(t, act) {
   const slots = CM.FORMATIONS[t.formation].slots; const xy = slotCoords(slots); const rk = act === 'slot' ? CM.teamRoles(t) : null;
-  return `<div class="pitch"><div class="box t"></div><div class="box b"></div>${act === 'slot' ? moveArrows(t, xy) + wobArrows(t, slots, xy) : ''}${slots.map((s, i) => {
+  return `<div class="pitch"><div class="box t"></div><div class="box b"></div>${act === 'slot' ? gridOverlay(t, slots) + moveArrows(t, xy) + wobArrows(t, slots, xy) : ''}${slots.map((s, i) => {
     const p = G().players[t.lineup[i]]; const [x, y] = xy[i];
     if (!p || p.team !== t.id) return `<button class="slot" style="left:${x}%;top:${y}%" data-act="${act}" data-i="${i}"><span class="dot empty">+</span><span class="ps">${CM.POS_TR[s]}</span></button>`;
     const fam = CM.familiarity(p.pos, s); const v = Math.round(CM.slotRating(p, s)); const bad = !CM.available(p);
     return `<button class="slot" style="left:${x}%;top:${y}%" data-act="${act}" data-i="${i}"><span class="dot ${bad || fam < .8 ? 'mis' : fam === 1 ? 'ok' : ''}">${v}</span><span class="nm">${esc(p.last)}${bad ? ' ⚠' : ''}</span><span class="ps">${CM.POS_TR[s]}${fam < 1 ? ' · ' + CM.POS_TR[p.pos] : ''}</span>${rk ? `<span class="rl">${esc(CM.roleOf(s, rk[i]).name)}${CM.movesOf(t)[i] ? ' · ' + CM.MOVES[CM.movesOf(t)[i]].short : ''}</span>` : ''}</button>`;
   }).join('')}</div>`;
+}
+// 5x5 sanal ızgara: ok/topsuz diziliş seçili oyuncuların topla (turuncu) ve topsuz (turkuaz) hücreleri
+function gridOverlay(t, slots) {
+  const mv = CM.movesOf(t); let out = ''; for (let i = 1; i < 5; i++) out += `<line x1="${i * 20}" y1="0" x2="${i * 20}" y2="100" class="gl"/><line x1="0" y1="${i * 20}" x2="100" y2="${i * 20}" class="gl"/>`;
+  slots.forEach((sl, i) => { const m = mv[i]; if (!m && !(t.wob && CM.outPos(sl, t.wob) !== sl)) return; const c = CM.cellOf(sl, m, t.wob);
+    const rc = (cell, col) => `<rect x="${cell[0] * 20 + 1}" y="${cell[1] * 20 + 1}" width="18" height="18" rx="2" fill="${col}" opacity=".16" stroke="${col}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+    if (m && (c.inn[0] !== c.base[0] || c.inn[1] !== c.base[1])) out += rc(c.inn, 'var(--acc)');
+    if (t.wob && (c.out[0] !== c.base[0] || c.out[1] !== c.base[1])) out += rc(c.out, '#22d3c5'); });
+  return `<svg class="mvs grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${out}</svg>`;
 }
 // Topsuz diziliş okları: topu kaybedince oyuncunun çekildiği/çıktığı mevki (turkuaz kesikli)
 function wobArrows(t, slots, xy) {

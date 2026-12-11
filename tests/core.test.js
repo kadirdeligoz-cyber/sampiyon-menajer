@@ -673,4 +673,22 @@ t('WIBWOB: topsuz diziliş savunma gücünü değiştirir, bedelleri var, varsay
   const cx0 = CM.tacticsInfo ? 0 : 0; assert(CM.setWob('comp') && A.wob === 'comp' && !CM.setWob('yok') && CM.setWob(null) && A.wob === undefined && cx0 === 0);
   const m2 = new CM.Match(A, B, {}); A.wob = 'comp'; const m3 = new CM.Match(A, B, {}); assert(m3.h.wob === 'comp' && m2.h.wob === null); delete A.wob; CM.CAL.aiWob = 0;
 });
+t('5x5 ızgara: oklar hücreyi kaydırır, bölge çarpanı ve kanat eğilimi hücreye bağlı, ok yoksa özdeş', () => {
+  assert(Object.keys(CM.GRID).every(k => CM.GRID[k][0] >= 0 && CM.GRID[k][0] <= 4 && CM.GRID[k][1] >= 0 && CM.GRID[k][1] <= 4));
+  const f = CM.cellOf('MR', 'f', null), b = CM.cellOf('MC', 'b', null), i = CM.cellOf('MR', 'i', null);
+  assert(f.inn[1] < f.base[1] && b.inn[1] > b.base[1] && i.inn[0] < i.base[0] && CM.cellOf('MR', null, null).inn[1] === 2);
+  assert(CM.gridMul('MR', 'f', null).inn[2] > 1 && CM.gridMul('MR', 'f', null).inn[0] < 1 && CM.gridMul('MC', 'b', null).inn[0] > 1 && CM.gridMul('MC', null, null) === null);
+  assert(CM.cellOf('MR', 'f', 'press').out[1] < CM.cellOf('MR', 'f', null).out[1], 'topsuz ileri kayma + ileri koşu üst üste biner');
+  CM.newGame('Grid', 5); const ts = CM.G.leagues[4].teams.map(id => CM.G.teams[id]); const A = ts[0], B = ts[1]; CM.setUserTeam(A.id); A.formation = '4-3-3'; CM.autoSelect(A, true);
+  const sl = CM.FORMATIONS['4-3-3'].slots; const m0 = new CM.Match(A, B, {}); const base = JSON.stringify(m0.h.str); assert(m0.h.wideF === 1);
+  A.moves = { f: '4-3-3', m: {} }; sl.forEach((s, k) => { if (s === 'AMR' || s === 'AML') A.moves.m[k] = 'w'; });
+  const mw = new CM.Match(A, B, {}); assert(mw.h.wideF > 1 && JSON.stringify(mw.h.str) !== base);
+  sl.forEach((s, k) => { if (s === 'AMR' || s === 'AML') A.moves.m[k] = 'i'; }); const mi = new CM.Match(A, B, {}); assert(mi.h.wideF < 1 && mi.h.wideF >= 0.85);
+  A.moves = { f: '4-3-3', m: {} }; assert(new CM.Match(A, B, {}).h.wideF === 1); CM.CAL.aiWob = 0;
+});
+t('yapay zekâ WIBWOB: aiWob=0 iken hiç kullanmaz, >0 iken yalnızca küçük payla', () => {
+  CM.newGame('Ai', 6); const ts = CM.G.leagues[4].teams.map(id => CM.G.teams[id]); CM.setUserTeam(ts[0].id);
+  const cnt = w => { CM.CAL.aiWob = w; let n = 0, tot = 0; for (let r = 0; r < 60; r++) for (let j = 1; j < 6; j++) { const m = new CM.Match(ts[j], ts[j + 6], {}); tot += 2; n += (m.h.wob ? 1 : 0) + (m.a.wob ? 1 : 0); } return n / tot; };
+  assert(cnt(0) === 0); const p = cnt(0.3); assert(p > 0 && p < 0.2, 'aiWob>0 küçük bir payla kullanır: ' + p); assert(CM.AI_WOB_P.comp > 0); CM.CAL.aiWob = 0;
+});
 process.exit(fails ? 1 : 0);

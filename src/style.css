@@ -393,3 +393,5 @@ body[data-screen="hub"] #view > .card:first-child { background: linear-gradient(
 }
 @media (prefers-reduced-motion: reduce) { .side-msg { animation: none; } }
 @media (min-width: 1024px) { .ltabs { display: none; } #view .lt { display: block; } #view .row.lt-tak { display: flex; } }
+
+.mvs.grid .gl{stroke:rgba(255,255,255,.14);stroke-width:1;stroke-dasharray:2 3;vector-effect:non-scaling-stroke}

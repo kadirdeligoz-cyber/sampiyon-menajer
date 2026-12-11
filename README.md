@@ -342,3 +342,11 @@ Rakip atak yaparken oyuncuların savunma fazındaki mevkisi ayrı seçilir (Takt
 **Deney (tests/wob_check.js, 1000+ maç, aynı iki takım):** etkiler küçük ve duruma bağlıdır; hiçbir seçenek her rakibe karşı üstün değildir. Örn. Samsunspor 4-3-3, Galatasaray'a karşı kompakt blok xG farkı −1.38 → −1.23; Göztepe'ye karşı +0.32 → +0.37; yüksek baskı güçlü rakibe karşı kazanç sağlamaz.
 
 **Yapay zekâ:** `CAL.aiWob = 0` (varsayılan) — yapay zekâ topsuz diziliş kullanmaz. Denemede (`aiWob 0.4`) 0-0 oranını ve beraberlikleri gerçek bandın üstüne çıkardı, şampiyon puanını düşürdü.
+
+## v25 — 5×5 ızgara ↔ koşu okları, yapay zekâ WIBWOB kalibrasyonu
+- **Izgara:** her slotun sanal hücresi var (`GRID`, sütun 0–4 × satır 0–4; satır 0 = rakip kale). Ok hücreyi kaydırır (`cellOf`): ileri koşu −1 satır, serbest −0.5, çizgiye aç −0.5, içe kat sütunu merkeze, geriye düş +1. Bölge katkısı hücre satırının profilinden (`ROWP`) türer; çarpan `gridMul`, ağırlık `CAL.gridK` (0.3). Ok yoksa çarpan 1 (yapay zekâ maçları bit-bit aynı).
+- **Topsuz diziliş ile birleşme:** topsuz fazda hücre = WIBWOB'un kaydırdığı mevki + okun "çıkış" kayması (ileri koşan oyuncu geri dönemez → savunma katkısı düşer).
+- **Kanat/merkez eğilimi:** `s.wideF` oklardan (çizgiye aç ↑, içe kat ↓) gelir, kanat atağı olasılığını ±%15 içinde ölçekler.
+- **Taktik tahtası:** soluk 5×5 ızgara; oklu oyuncunun topla hücresi turuncu, WIBWOB hücresi turkuaz.
+- **Deney:** `node tests/grid_check.js` (Samsunspor 4-3-3, 500 maç): hiçbir ok/WOB birleşimi baskın değil (puan/maç 1.52–1.63; gürültü ≈ ±0.07).
+- **Yapay zekâ WIBWOB kalibrasyonu:** `node tests/aiwob_sweep.js <aiWob> <seed,..> [comp,back5,press]`. 4 sezon × 4 seed: aiWob 0.1–0.25 ve olasılık kombinasyonları şampiyon puanını bandın altına (2.24–2.29), 0-0 oranını üstüne (7.3–7.7) iter; yani **bandı koruyan bir değer bulunamadı**. Varsayılan `CAL.aiWob = 0` (kapalı) kaldı; `AI_WOB_P` ve `CAL.aiWobP` ile ayarlanabilir. Taban çizgisi bile bazı seed'lerde sınırda (seed 21/33), yani ölçüm gürültüsü ≈ bir band kenarı.
