@@ -376,3 +376,20 @@ body[data-screen="hub"] #view > .card:first-child { background: linear-gradient(
 .lmom { margin-top: 8px; }
 .mombar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.08); }
 .mombar i { background: linear-gradient(90deg, var(--club1), var(--acc)); transition: width .4s; } .mombar i.o { background: #5b6b8c; }
+/* Canlı maç sekmeleri */
+#view .lt { display: none; }
+#view[data-ltab="ozet"] .lt-ozet, #view:not([data-ltab]) .lt-ozet, #view[data-ltab="ist"] .lt-ist, #view[data-ltab="bolge"] .lt-bolge, #view[data-ltab="tak"] .lt-tak { display: block; }
+#view[data-ltab="tak"] .row.lt-tak { display: flex; }
+.ltabs { position: sticky; top: calc(52px + env(safe-area-inset-top, 0px)); z-index: 4; }
+/* Sol menü: tarih, Devam Et, yeni mesaj (yalnız masaüstü) */
+.side-top { display: none; }
+@media (min-width: 1024px) {
+  .side-top { display: block; padding: 14px 14px 6px; }
+  .side-date { font-size: 12px; color: var(--mut); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 8px; }
+  .side-cont { width: 100%; padding: 14px 10px; font: 800 17px var(--f-disp); letter-spacing: .06em; text-transform: uppercase; color: #1a1200; background: linear-gradient(180deg, #ffd45a, #ffb627); border: 1px solid #ffe08a; border-radius: 8px; box-shadow: 0 2px 0 #b97e00, 0 6px 14px rgba(255,182,39,.25); cursor: pointer; }
+  .side-cont:active { transform: translateY(1px); box-shadow: 0 1px 0 #b97e00; }
+  .side-msg { display: block; width: 100%; margin-top: 8px; padding: 7px 10px; background: rgba(239,68,68,.15); color: #ff9b9b; border: 1px solid rgba(239,68,68,.45); border-radius: 8px; font: 700 12px var(--f-body); text-align: left; cursor: pointer; animation: msgblink 1.2s steps(2, jump-none) infinite; }
+  @keyframes msgblink { 50% { opacity: .45; } }
+}
+@media (prefers-reduced-motion: reduce) { .side-msg { animation: none; } }
+@media (min-width: 1024px) { .ltabs { display: none; } #view .lt { display: block; } #view .row.lt-tak { display: flex; } }

@@ -320,3 +320,8 @@ Tür konvansiyonları (koyu panel, yan menü, yoğun kadro tablosu, 2B maç gör
 - **Özellik renkleri:** 1–9 gri, 10–14 sarı-beyaz, 15–17 turuncu, 18–20 kırmızı-altın.
 - **Mod paketi (Mod paketi ekranı):** dünya JSON olarak dışa aktarılır; harici editörle düzenlenip içe aktarılınca kulüp (ad, kısa ad, renk, itibar, bütçe, diziliş) ve oyuncu (ad, yaş, mevki, özellikler, PA, tutarlılık, sözleşme) kayıtları id ile güncellenir. Yeni kulüp/oyuncu ekleme ve SQLite desteği yok.
 - **Olay oranları (tests/events_check.js):** penaltı/maç ~0.30, penaltı dönüşümü ~%76, oyun içi sakatlık ~0.22/maç. **Güçlü-zayıf (tests/strong_weak.js):** ligin ilk 3'ü son 3'e karşı %66–77 galibiyet. **tests/spec_check.js:** şartname formüllerinin birebir referans simülasyonu (kendi sabitleriyle eşit takımlarda ~1.2 gol, 4.7 şut/takım; güçlü %85–88 → hedeflerin dışında; kalibrasyon gerektirir).
+
+## Masaüstü menüsü ve canlı maç sekmeleri (v23)
+
+- **Sol menü (≥1024px):** tarih, büyük "Maça git / Haftayı geç / Sezonu bitir" (Devam Et) butonu ve bekleyen teklif/kura için yanıp sönen "yeni mesaj" uyarısı.
+- **Canlı maç (mobil):** sekmeler Maç özeti | İstatistikler | Aksiyon bölgeleri | Taktik; saha, skor ve baskı çubuğu hep görünür, maç duraklatılmadan geçilir. Masaüstünde sekme yok, hepsi birlikte görünür.

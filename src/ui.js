@@ -128,6 +128,13 @@ const TAB_OF = { offer: 'transfer', board: 'hub', hub: 'hub', squad: 'squad', pl
 // Kulüp renk teması: kullanıcı kulübünün renkleri arayüze akar (okunabilirlik için açıklık sınırlanır)
 const SIDE2 = [['news', 'Haberler'], ['fixtures', 'Fikstür'], ['training', 'Antrenman'], ['scout', 'Rakip analizi'], ['youth', 'Altyapı'], ['finance', 'Finans'], ['board', 'Yönetim'], ['cup', 'Kupalar'], ['mods', 'Mod paketi'], ['balance', 'Denge testi']];
 const COLS = new Set(['hub', 'player', 'board', 'finance', 'club', 'training', 'youth', 'prematch', 'result', 'seasonend', 'cup', 'news']);
+// Sol menü üstü: tarih, büyük "Devam Et" ve yeni mesaj uyarısı (masaüstü)
+function sideTop() {
+  const g = G(); const f = CM.userFixture(); const end = g.phase === 'seasonEnd' || g.phase === 'summary';
+  const label = end ? 'Sezonu bitir' : f ? 'Maça git' : 'Haftayı geç';
+  const msgs = g.inbox.filter(m => m.type === 'offer' || m.type === 'loan').length + (CM.drawPending() ? 1 : 0);
+  return `<div class="side-top"><div class="side-date">${esc(CM.seasonLabel(g.season))} · ${Math.min(g.week + 1, CM.SEASON_WEEKS)}. hafta</div><button class="side-cont" data-act="cont">${label} ›</button>${msgs ? `<button class="side-msg" data-act="msgs">● ${msgs} yeni mesaj</button>` : ''}</div>`;
+}
 function applyTheme(t) {
   const r = document.documentElement.style; if (!t) { r.removeProperty('--club1'); r.removeProperty('--club2'); return; }
   const lum = h => { const [a, b, c] = hexRgb(h); return (0.299 * a + 0.587 * b + 0.114 * c) / 255; };
@@ -144,7 +151,7 @@ function render() {
   $('#view').innerHTML = out.html || '';
   const tabs = $('#tabs'); const inGame = G() && G().userTeam && TAB_OF[S.screen];
   tabs.hidden = !inGame;
-  if (inGame) tabs.innerHTML = '<div class="in">' + TABS.map(([k, l, i]) => `<button data-act="tab" data-k="${k}" class="${TAB_OF[S.screen] === k ? 'on' : ''}">${ICON[i]}${l}</button>`).join('') + '</div>'
+  if (inGame) tabs.innerHTML = sideTop() + '<div class="in">' + TABS.map(([k, l, i]) => `<button data-act="tab" data-k="${k}" class="${TAB_OF[S.screen] === k ? 'on' : ''}">${ICON[i]}${l}</button>`).join('') + '</div>'
     + '<div class="side2">' + SIDE2.map(([k, l]) => `<button data-act="go" data-s="${k}" class="${S.screen === k ? 'on' : ''}">${l}</button>`).join('') + '</div>';
   if (out.after) out.after();
 }
@@ -836,12 +843,14 @@ SCREENS.live = () => {
       <div class="row" id="lctl" style="gap:6px">${[1, 2, 4].map(x => `<button class="chip ${S.speed === x ? 'on' : ''}" data-act="speed" data-x="${x}">${x}×</button>`).join('')}<span class="grow"></span><button class="btn sm" data-act="pause" id="pbtn">Duraklat</button><button class="btn sm" data-act="lsub">Değişiklik</button></div>
       <div class="tiny mut" id="lsubs"></div></div>
     <div class="card p2d-card" id="l2d">${pitch2D(m)}<div id="lmom" class="lmom"></div></div>
-    <div class="card" id="lstats"></div>
-    <div class="card small" id="ladv"></div>
-    <div class="row small"><label class="row" for="autosubs" style="gap:6px"><input type="checkbox" id="autosubs" style="width:auto" ${m.opts.userAutoSubs ? 'checked' : ''} data-act="autosubs"> Yardımcı antrenör yorgun oyuncuları değiştirsin</label><label class="row" for="sfxon" style="gap:6px;margin-left:12px"><input type="checkbox" id="sfxon" style="width:auto" ${sfx.on() ? 'checked' : ''} data-act="sfxtoggle"> Ses</label></div>
-    <div class="card feed" id="feed"></div>
+    <div class="chips ltabs">${[['ozet', 'Maç özeti'], ['ist', 'İstatistikler'], ['bolge', 'Aksiyon bölgeleri'], ['tak', 'Taktik']].map(([k, l]) => `<button class="chip ${(S.ltab || 'ozet') === k ? 'on' : ''}" data-act="ltab" data-k="${k}">${l}</button>`).join('')}</div>
+    <div class="card lt lt-ist" id="lstats"></div>
+    <div class="card lt lt-bolge" id="lzone"></div>
+    <div class="card small lt lt-tak" id="ladv"></div>
+    <div class="row small lt lt-tak"><label class="row" for="autosubs" style="gap:6px"><input type="checkbox" id="autosubs" style="width:auto" ${m.opts.userAutoSubs ? 'checked' : ''} data-act="autosubs"> Yardımcı antrenör yorgun oyuncuları değiştirsin</label><label class="row" for="sfxon" style="gap:6px;margin-left:12px"><input type="checkbox" id="sfxon" style="width:auto" ${sfx.on() ? 'checked' : ''} data-act="sfxtoggle"> Ses</label></div>
+    <div class="card feed lt lt-ozet" id="feed"></div>
     <div class="btns"><button class="btn" data-act="skip">Sona atla</button><button class="btn pri" data-act="fulltime" id="ftbtn" disabled>Maç sonucu</button></div>`,
-    after: () => { drawLive(true); startTimer(); void userSide; } };
+    after: () => { const v = $('#view'); if (v) v.dataset.ltab = S.ltab || 'ozet'; drawLive(true); startTimer(); void userSide; } };
 };
 // ---- 2D maç görünümü: yatay saha (105×68), ev sahibi sağa hücum eder. Konumlar formasyon dizilimi + motorun görsel durumundan (m.vis) türetilir.
 function hexRgb(h) { const x = String(h || '#888').replace('#', ''); const v = x.length === 3 ? x.split('').map(c => c + c).join('') : x; return [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16) || 0); }
@@ -923,6 +932,7 @@ function drawLive(full) {
   const side = m.h.team.id === G().userTeam ? m.h : m.a;
   $('#lsubs').textContent = 'Değişiklik hakkı: ' + (3 - side.subs) + ' · ' + side.formation + ' · ' + CM.MENTALITY[side.mentality].name;
   upd2D(m); updMom(m);
+  const lz = $('#lzone'); if (lz && (full || m.minute % 3 === 0 || m.done)) { const z = x => { const t = x.stats.zL + x.stats.zC + x.stats.zR || 1; return [x.stats.zL, x.stats.zC, x.stats.zR].map(v => Math.round(v / t * 100)); }; const row = (s, c) => { const [l, cc, r] = z(s); return `<div class="small" style="margin-top:8px"><b>${esc(s.team.short || s.team.name)}</b> · atak yönü</div><div class="zones"><div style="flex:${l || .1}">Sol %${l}</div><div style="flex:${cc || .1}">Merkez %${cc}</div><div style="flex:${r || .1}">Sağ %${r}</div></div>`; }; lz.innerHTML = '<div class="mut small">Atakların geliştiği bölge (maç boyunca)</div>' + row(m.h) + row(m.a) + `<div class="tiny mut" style="margin-top:8px">Şutlar: ${m.h.stats.shots}-${m.a.stats.shots} · Korner: ${m.h.stats.corners}-${m.a.stats.corners} · Faul: ${m.h.stats.fouls}-${m.a.stats.fouls}</div>`; }
   const ls = $('#lstats');
   if (ls && (full || m.minute % 3 === 0 || m.done)) {
     const hs = m.h.stats, as = m.a.stats; const tp = hs.poss + as.poss || 1; const us = side === m.h ? 'h' : 'a';
@@ -1439,6 +1449,9 @@ const ACT = {
   skip: () => { stopTimer(); S.match.runToEnd(); drawLive(false); },
   fulltime: () => { const m = S.match; S.match = null; finishWeek(m); },
   afterresult: () => { if (G().week >= CM.SEASON_WEEKS) { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); } else go('hub', {}, { reset: true }); },
+  ltab: d => { S.ltab = d.k; document.querySelectorAll('.ltabs .chip').forEach(c => c.classList.toggle('on', c.dataset.k === d.k)); const v = $('#view'); if (v) v.dataset.ltab = d.k; drawLive(true); },
+  msgs: () => go('hub', {}, { reset: true }),
+  cont: () => { const g = G(); if (S.screen === 'live') return toast('Maç devam ediyor.'); if (g.phase === 'seasonEnd' || g.phase === 'summary') return ACT.seasonend(); if (CM.userFixture()) return go('prematch'); ACT.skipweek(); },
   seasonend: () => { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); },
   job: d => { S.job = d.t; render(); },
   newseason: () => {
