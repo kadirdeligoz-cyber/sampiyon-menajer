@@ -309,3 +309,14 @@ Tür konvansiyonları (koyu panel, yan menü, yoğun kadro tablosu, 2B maç gör
 - **Ana sayfa:** "Lig durumu" (kendi sıramız çevresi, son 5 form noktaları) ve "Son maçlar" (rakip arması, skor, sonuç rengi).
 - **Mobil:** kadro listesinde yaş/form/kondisyon tek satıra sığar.
 - **Marka:** oyun adı Champions Manager TR, altında "by Deligoz".
+
+## Menajerlik araçları, maç günü formu, mod paketi (v22)
+
+- **Tutarlılık (gizli, 1–20):** her oyuncuya maç başında gün formu `F ~ N(1, 0.12·(1−(K−1)/25))`, `[0.82, 1.18]` atılır; kondisyon/moral/form çarpanlarının yanına eklenir. Etkisi `CAL.dayF = 0.6` ile ölçeklidir (tam şiddette şampiyon puanı bandın altına iniyordu). Kayıtlı oyuncularda değer yoksa özelliklerden türetilir.
+- **Fog of war:** kendi kulüp, kendi lig, kiralık ve **takip listesi** oyuncuları tam görünür; diğerleri aralık (`~9–13`) olarak. Aralık genişliği Analist becerisine göre `max(1, ⌊(24−beceri)/4⌋)`; aralık oyuncu+özellik+beceriden türetilir, ekran yenilense de titremez. Kulüp dışı oyuncuda radar/pozisyon uyumu/potansiyel gizlenir.
+- **Fiyat:** kullanıcıya satılan oyuncunun istenen bedeli kulüp itibarına bağlıdır (`(0.55+0.008·itibar)/1.07`, 0.82–1.2): küçük kulübün oyuncusu daha ucuz (gizli cevher avı). Yapay zekâ–yapay zekâ ticareti etkilenmez (denge bandı korunur).
+- **Pratik araçlar:** oyuncu karşılaştırma ekranı (radar + özellik farkları), kişisel oyuncu notu, ≥8 hafta sakatlıkta ameliyat kararı (süre ×0.6, %12 komplikasyon).
+- **Maç günü:** spiker havuzu `{text, tags}` + bağlam etiketleri (`opener`, `equalizer`, `lead`, `winner`, `late`, `hattrick`), son 12 olayda tekrar önleme, öncelik seviyesi (gol/penaltı/kırmızı kritik: renkli şerit, 1 sn duraksama, ses). `CM.setCommentary(pool)` ile dışarıdan genişletilir. Son 5 dakika baskı çubuğu ve rakip baskı uyarısı. WebAudio ses efektleri (kapatılabilir).
+- **Özellik renkleri:** 1–9 gri, 10–14 sarı-beyaz, 15–17 turuncu, 18–20 kırmızı-altın.
+- **Mod paketi (Mod paketi ekranı):** dünya JSON olarak dışa aktarılır; harici editörle düzenlenip içe aktarılınca kulüp (ad, kısa ad, renk, itibar, bütçe, diziliş) ve oyuncu (ad, yaş, mevki, özellikler, PA, tutarlılık, sözleşme) kayıtları id ile güncellenir. Yeni kulüp/oyuncu ekleme ve SQLite desteği yok.
+- **Olay oranları (tests/events_check.js):** penaltı/maç ~0.30, penaltı dönüşümü ~%76, oyun içi sakatlık ~0.22/maç. **Güçlü-zayıf (tests/strong_weak.js):** ligin ilk 3'ü son 3'e karşı %66–77 galibiyet. **tests/spec_check.js:** şartname formüllerinin birebir referans simülasyonu (kendi sabitleriyle eşit takımlarda ~1.2 gol, 4.7 şut/takım; güçlü %85–88 → hedeflerin dışında; kalibrasyon gerektirir).

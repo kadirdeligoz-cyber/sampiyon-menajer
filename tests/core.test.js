@@ -210,7 +210,7 @@ t('moral: kenarda kalan yıldız şikâyet eder, söz tutulmazsa transfer talep 
   let r = CM.talkTo(star.id, 'promise'); assert(r.ok, r.msg); assert(star.promise);
   for (let i = 0; i < 6; i++) { bench(); CM.playWeek(null); }
   assert(star.wantsOut, 'tutulmayan söz transfer talebi getirmeli'); assert(!star.promise);
-  assert(CM.askingPrice(star) < CM.valueOf(star) * 1.45, 'talep eden oyuncu daha ucuz');
+  { const ask1 = CM.askingPrice(star); star.wantsOut = false; const ask0 = CM.askingPrice(star); star.wantsOut = true; assert(ask1 < ask0, 'talep eden oyuncu daha ucuz'); }
   r = CM.talkTo(star.id, 'praise'); assert(!r.ok || r.ok, 'görüşme'); r = CM.talkTo(star.id, 'praise'); assert(!r.ok && /yakın zamanda/.test(r.msg), 'görüşme bekleme süresi');
 });
 t('moral: düzenli oynayan oyuncu memnun, şikâyet oranı düşük', () => {
@@ -634,5 +634,34 @@ t('denge testi: başlat/adım/bitir kariyeri geri yükler', () => {
   const rep = CM.balanceReport(); assert(rep.checks.length >= 4 && rep.checks.every(c => typeof c.ok === "boolean")); assert(CM.REAL_STATS.mean.gpm > 2.5 && CM.REAL_STATS.lg.TUR);
   const end = CM.balanceEnd(); assert(end.checks); assert.strictEqual(CM.G.manager, 'Kariyerim'); assert.strictEqual(CM.G.week, wk); assert(!CM.G._bal);
   assert(Math.abs(CM.spearman([1, 2, 3, 4], [1, 2, 3, 4]) - 1) < 1e-9);
+});
+t('oyuncu notu ve ameliyat kararı', () => {
+  CM.newGame('Not', 77); const tid = Object.keys(CM.G.teams)[0]; CM.setUserTeam(tid); const p = CM.G.players[CM.G.teams[tid].players[3]];
+  assert(CM.setNote(p.id, '  sezon sonu sat  ') && p.note === 'sezon sonu sat'); CM.setNote(p.id, ''); assert(p.note === undefined);
+  p.inj = 4; assert.strictEqual(CM.surgeryInfo(p), null);
+  p.inj = 12; const i = CM.surgeryInfo(p); assert(i && i.weeks === 7 && i.cost > 0);
+  const b0 = CM.G.teams[tid].transferBudget; const r = CM.surgery(p.id); assert(r.ok);
+  assert(CM.G.teams[tid].transferBudget === b0 - i.cost && p.opDone && p.inj < 12 + 1 && (r.bad ? p.inj === 10 : p.inj === 7));
+  assert.strictEqual(CM.surgeryInfo(p), null); p.inj = 12; assert(!CM.surgery(p.id).ok);
+  const raw = CM.serialize(); assert(JSON.parse(raw).players[p.id].opDone === true);
+});
+t('mod paketi: dışa/içe aktarım, maskeleme, tutarlılık', () => {
+  CM.newGame('Mod', 5); const tid = CM.G.leagues[4].teams[0]; CM.setUserTeam(tid);
+  const pk = CM.exportPack('x'); assert(pk.players.length > 1500 && pk.clubs.length >= 96 && pk.players[0].attrs.finishing >= 1);
+  const pl = CM.G.players[pk.players[0].id]; const ed = JSON.parse(JSON.stringify(pk)); ed.players[0].attrs.finishing = 99; ed.players[0].name.last = 'Test'; ed.clubs[0].rep = 77; ed.clubs[0].colors = ['#112233', '#ffffff']; ed.players.push({ id: 9999999, attrs: {} });
+  const r = CM.applyPack(ed); assert(r.ok && r.skipped >= 1 && pl.a.finishing === 20 && pl.last === 'Test' && CM.G.teams[ed.clubs[0].id].colors[0] === '#112233');
+  assert(!CM.applyPack(null).ok);
+  const foreign = Object.values(CM.G.players).find(p => p.team && CM.leagueOf(p.team).id !== CM.leagueOf(tid).id); assert.strictEqual(CM.knowledge(foreign), 1);
+  const rg = CM.maskRange(foreign, foreign.a.pace, 'pace'); assert(rg[0] <= foreign.a.pace && foreign.a.pace <= rg[1] && rg[1] - rg[0] <= 5); assert.deepStrictEqual(CM.maskRange(foreign, foreign.a.pace, 'pace'), rg);
+  CM.toggleShortlist(foreign.id); assert.strictEqual(CM.knowledge(foreign), 2);
+  const own = CM.G.players[CM.G.teams[tid].players[0]]; assert.strictEqual(CM.knowledge(own), 2);
+  const ks = Object.values(CM.G.players).slice(0, 300).map(p => CM.consOf(p)); assert(ks.every(k => k >= 1 && k <= 20) && Math.max(...ks) - Math.min(...ks) >= 6);
+});
+t('spiker: kritik olay önceliği ve bağlam etiketli gol metinleri', () => {
+  CM.newGame('Sp', 8); const L = CM.G.leagues[4]; const ts = L.teams.map(id => CM.G.teams[id]); ts.forEach(x => CM.autoSelect(x, true));
+  let goals = 0, pri2 = 0, ctx = 0, ycs = 0, y1 = 0;
+  for (let i = 0; i < 160; i++) { const m = new CM.Match(ts[i % ts.length], ts[(i * 7 + 3) % ts.length === i % ts.length ? 1 : (i * 7 + 3) % ts.length], { commentary: true }).runToEnd();
+    for (const e of m.events) { if (e.type === 'goal') { goals++; if (e.pri === 2) pri2++; if (/Beraberlik|eşitlen|Öne geçtiler|ilk gol|Skoru açan|hat-trick|HAT-TRICK|Geç gelen|Maçı koparan|galibiyeti getirebilir/.test(e.text)) ctx++; } if (e.type === 'yellow') { ycs++; if (e.pri === 1) y1++; } } }
+  assert(goals > 300 && pri2 === goals && ctx > goals * 0.3 && y1 === ycs, JSON.stringify({ goals, pri2, ctx, ycs, y1 }));
 });
 process.exit(fails ? 1 : 0);
