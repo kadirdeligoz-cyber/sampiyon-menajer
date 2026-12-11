@@ -126,7 +126,7 @@ const TABS = [['hub', 'Kulüp', 'club'], ['squad', 'Kadro', 'squad'], ['tactics'
 const TAB_OF = { offer: 'transfer', board: 'hub', hub: 'hub', squad: 'squad', player: 'squad', tactics: 'tactics', transfer: 'transfer', table: 'table', fixtures: 'table', prematch: 'hub', result: 'hub', finance: 'hub', youth: 'hub', cup: 'hub', training: 'hub' };
 
 // Kulüp renk teması: kullanıcı kulübünün renkleri arayüze akar (okunabilirlik için açıklık sınırlanır)
-const SIDE2 = [['news', 'Haberler'], ['fixtures', 'Fikstür'], ['training', 'Antrenman'], ['scout', 'Rakip analizi'], ['youth', 'Altyapı'], ['finance', 'Finans'], ['board', 'Yönetim'], ['cup', 'Kupalar'], ['mods', 'Mod paketi'], ['balance', 'Denge testi']];
+const SIDE2 = [['news', 'Haberler'], ['fixtures', 'Fikstür'], ['training', 'Antrenman'], ['scout', 'Rakip analizi'], ['youth', 'Altyapı'], ['finance', 'Finans'], ['board', 'Yönetim'], ['cup', 'Kupalar'], ['vacation', 'Tatile çık'], ['mods', 'Mod paketi'], ['balance', 'Denge testi']];
 const COLS = new Set(['hub', 'player', 'board', 'finance', 'club', 'training', 'youth', 'prematch', 'result', 'seasonend', 'cup', 'news']);
 // Sol menü üstü: tarih, büyük "Devam Et" ve yeni mesaj uyarısı (masaüstü)
 function sideTop() {
@@ -218,6 +218,14 @@ function hubForm(L, t) {
   return `<div class="card hubform"><h2 style="margin:0 0 8px">Son maçlar</h2><div class="formstrip">${out.reverse().map(({ f, w }) => { const home = f.h === t.id; const my = home ? f.hg : f.ag, op = home ? f.ag : f.hg; const c = my > op ? 'W' : my < op ? 'L' : 'D'; const o = team(home ? f.a : f.h);
     return `<div class="fm ${c}" title="${esc(o.name)}"><span class="tiny mut">${w + 1}.hf ${home ? 'E' : 'D'}</span>${crest(o, 26)}<b>${my}-${op}</b></div>`; }).join('')}</div></div>`;
 }
+SCREENS.vacation = () => {
+  const g = G(), t = userTeam(), a = CM.staffR(t).a, left = CM.SEASON_WEEKS - g.week; const rep = S.vacRep;
+  const chips = [1, 2, 4, 8].filter(n => n < left).concat([left]).map(n => `<button class="btn" data-act="vacgo" data-w="${n}">${n === left ? 'Sezon sonuna (' + n + ' hf)' : n + ' hafta'}</button>`).join('');
+  const rows = rep ? rep.weeks.map(x => x.res ? `<div class="row small"><span class="tag ${x.res === 'G' ? 'good' : x.res === 'M' ? 'bad' : ''}">${x.res}</span><span class="grow ell">${x.home ? '' : '@ '}${esc(x.opp)}</span><b class="num">${x.home ? x.gf + '-' + x.ga : x.ga + '-' + x.gf}</b></div>` : '').join('') : '';
+  return { title: 'Tatile çık', sub: 'Yardımcı antrenör yönetir', html: `<div class="card"><p class="small" style="margin:0 0 8px">Siz yokken yardımcı antrenörünüz (<b>${CM.staffWord(a)}</b>, ${a}/20) kadroyu seçer ve değişiklikleri yapar. Yapamayacakları: taktik değişikliği, canlı müdahale, transfer ve teklif cevabı (teklifler cevapsız kalır).</p>
+    <p class="tiny mut" style="margin:0 0 8px">Bedel: taktik uyumu düşer (yardımcı kalitesine göre yaklaşık %${Math.max(0, Math.round((1 - (0.955 + 0.0025 * a)) * 100 * 10) / 10)} güç kaybı). Üst üste 3 yenilgi veya 5 sakat oyuncuda sizi geri çağırır.</p>
+    <div class="btns">${chips}</div></div>${rep ? `<div class="card"><h2>Tatil raporu</h2><div class="small">${rep.n} maç · ${rep.pts} puan${rep.stop ? ' · <b class="warn">' + esc(rep.stop) + '</b>' : ''}</div>${rows}</div>` : ''}` };
+};
 SCREENS.hub = () => {
   const g = G(); const t = userTeam(); const L = CM.leagueOf(t.id);
   const tab = CM.sortedTable(L); const pos = tab.findIndex(r => r.id === t.id) + 1; const row = L.table[t.id];
@@ -231,12 +239,12 @@ SCREENS.hub = () => {
     next = `<div class="card" ${f.cup ? 'style="border-color:var(--acc)"' : ''}><div class="row"><h2 class="grow">${g.week + 1}. hafta${f.euro ? ' · hafta içi' : ''} · ${f.cup ? (f.euro ? '⭐ ' : '🏆 ') + esc(f.cupName) + ' · ' + esc(f.round) : venue}</h2><span class="tag ${wn ? 'good' : ''}">${wn ? 'Transfer açık' : 'Transfer kapalı'}</span></div>
       <div class="vs">${crest(home ? t : opp, 58)}<b>${f.neutral ? 'TARAFSIZ' : home ? 'İÇ SAHA' : 'DEPLASMAN'}<span>VS</span></b>${crest(home ? opp : t, 58)}</div>
       <div class="row"><div class="grow"><h3 class="ell">${esc(opp.name)}</h3><div class="small mut">${oLg ? esc(oLg.name) + ' · ' : oL ? oPos + '. sırada · ' + oL.pts + ' puan · ' : f.cup ? 'Alt lig · ' : ''}${f.cup ? venue + ' · ' : ''}${stars(opp.rep)}</div></div></div>
-      <button class="btn pri block" data-act="go" data-s="prematch">Maç öncesi</button></div>`;
+      <button class="btn pri block" data-act="go" data-s="prematch">Maç öncesi</button><button class="btn block" style="margin-top:6px" data-act="go" data-s="vacation">🏖 Tatile çık (yardımcı antrenör)</button></div>`;
   }
   else { const cupWk = CM.weekTies(g.week).length > 0; const pre = g.week < CM.PRESEASON; const lbl = pre ? 'Hazırlık dönemi ' + (g.week + 1) + '/' + CM.PRESEASON : cupWk ? 'Kupa haftası' : 'Milli ara';
     next = `<div class="card"><div class="row"><h2 class="grow">${g.week + 1}. hafta · ${lbl}</h2><span class="tag ${wn ? 'good' : ''}">${wn ? 'Transfer açık' : 'Transfer kapalı'}</span></div>
       <p class="mut small" style="margin:0 0 10px">${pre ? 'Hazırlık dönemi: kadronuzu, taktiğinizi ve transferlerinizi planlayın; gelen teklifleri değerlendirin. ' + (g.week === CM.PRESEASON - 1 ? 'Lig gelecek hafta başlıyor.' : 'Lig ' + (CM.PRESEASON + 1) + '. haftada başlıyor.') + (cupWk && t.league === 'TUR' ? ' Bu hafta Türkiye Süper Kupası oynanıyor.' : '') : cupWk ? 'Bu hafta kupa maçları oynanıyor; takımınızın maçı yok.' : 'Bu hafta liginizde maç yok. Diğer ligler oynamaya devam ediyor.'}</p>
-      <button class="btn pri block" data-act="skipweek">Haftayı geç</button></div>`; }
+      <button class="btn pri block" data-act="skipweek">Haftayı geç</button><button class="btn block" style="margin-top:6px" data-act="go" data-s="vacation">🏖 Tatile çık (yardımcı antrenör)</button></div>`; }
   const offers = g.inbox.filter(m => m.type === 'offer' || m.type === 'loan');
   const b = CM.board(); const onTrack = pos <= b.pos;
   const boardCard = g.phase === 'season' && (b.miss || (g.week >= 8 && !onTrack)) ? `<div class="msg ${b.miss && !onTrack ? 'bad' : 'warn'} small"><b>Yönetim${b.miss ? ' son uyarı' : ''}:</b> ${b.miss ? 'Geçen sezon hedef tutmadı. Bu sezon da en kötü ' + b.pos + '. sırada bitiremezseniz yollar ayrılacak.' : 'Hedefin (en kötü ' + b.pos + '. sıra) gerisindesiniz.'} Şu an ${pos}. sıradasınız.</div>` : '';
@@ -310,6 +318,11 @@ function squadTable(ps, xi, bench) {
   return `<div class="tscroll sqtable"><table class="t big"><thead><tr><th>Mvk</th><th>Oyuncu</th><th>Yaş</th><th>Yet.</th><th>Pot.</th>${hd.map(h => `<th title="${h}">${h}</th>`).join('')}<th>Kond.</th><th>Moral</th><th>Form</th><th>Maç</th><th>Gol</th><th>Değer</th><th>Sözl.</th><th>Durum</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 // 6. Oyuncu detay
+function scoutCard(p, kn) {
+  const si = CM.scoutInfo(p), L = CM.SCOUT_LV; const btn = lv => `<button class="btn" data-act="scoutord" data-p="${p.id}" data-lv="${lv}">${L[lv].name}<br><span class="tiny mut">${M(L[lv].cost)}</span></button>`;
+  const st = si && !si.done ? `<div class="msg info small">Rapor hazırlanıyor: ${si.left} hafta kaldı.</div>` : '';
+  return `<div class="small mut" style="margin-bottom:6px">Özellikler aralık olarak gösteriliyor (kendi liginiz dışı). ${kn === 1.5 ? 'Aralık yarıya indi (kısa gözlem/takip). ' : ''}Kesin değer için <b>tam rapor</b> isteyin; eşzamanlı rapor kapasitesi ${CM.scoutSlots()}.</div>${st}<div class="btns">${kn < 1.5 ? btn(1) : ''}${btn(2)}</div>`;
+}
 SCREENS.player = ({ id }) => {
   const g = G(); const p = g.players[id]; if (!p) return { title: 'Oyuncu', html: '<p>Oyuncu bulunamadı (emekli olmuş olabilir).</p>' };
   const t = p.team ? team(p.team) : null; const mine = p.team === g.userTeam; const abv = CM.ability(p);
@@ -327,7 +340,7 @@ SCREENS.player = ({ id }) => {
     <div class="card phead"><div class="row">${face(p, 64)}<div class="grow"><div class="row" style="gap:6px">${t ? crest(t, 22) : '<span class="tag">Serbest</span>'}<b class="ell">${t ? esc(t.name) : 'Kulüpsüz'}</b></div><div class="tiny mut">${posTag(p.pos)} ${CM.NAT_TR[p.nat] || p.nat}</div><div class="small">${playerStatus(p) || '<span class="mut">Oynamaya hazır</span>'}</div></div><div style="text-align:center">${kn >= 2 ? ab(abv) : (() => { const r = [Math.max(1, Math.round(abv) - 3), Math.min(100, Math.round(abv) + 3)]; return `<span class="ab ${abCls(abv)} rng">${r[0]}–${r[1]}</span>`; })()}<div class="tiny mut">Yetenek</div></div><div style="text-align:center"><span class="ab" style="background:var(--bg2)">${kn < 2 ? (p.age < 24 ? (() => { const lo = Math.max(1, Math.round(p.pot) - 5 + (p.id % 4)); return lo + '–' + (lo + 6); })() : '?') : mine || p.age < 24 ? Math.round(p.pot) : '?'}</span><div class="tiny mut">Potansiyel</div></div></div>
       <div class="kv"><div><span>Piyasa değeri</span><b>${M(CM.valueOf(p))}</b></div><div><span>Maaş</span><b>${M(p.wage)}/hf</b></div><div><span>Sözleşme</span><b>${contractEnd(p)}</b></div><div><span>Moral</span><b>${moraleTxt(p.morale)}</b></div><div><span>Form (son 5)</span><b>${p.form.toFixed(2)}</b></div><div><span>Kondisyon</span><b>%${Math.round(p.cond)}</b></div>${p.clause ? `<div><span>Serbest kalma bedeli</span><b>${M(p.clause)}</b></div>` : ''}${mine && p.promisedRole && p.promisedRole.until >= g.season ? `<div><span>Sözleşmede rol vaadi</span><b>${p.promisedRole.role}</b></div>` : ''}</div></div>
     <div class="card"><div class="attrs">${grp('Teknik', CM.ATTRS.technical)}${grp(isGK ? 'Kalecilik' : 'Mental', isGK ? CM.ATTRS.goalkeeping : CM.ATTRS.mental)}${grp('Fiziksel', CM.ATTRS.physical)}${grp(isGK ? 'Mental' : 'Kalecilik', isGK ? CM.ATTRS.mental : CM.ATTRS.goalkeeping)}</div></div>
-    <div class="card"><h2>Profil ve pozisyonlar</h2>${kn < 2 ? '<div class="small mut" style="margin-bottom:6px">Özellikler aralık olarak gösteriliyor (kendi liginiz dışındaki oyuncu). Kesin değerler için <b>takip listesine</b> alın.</div>' : `<div class="prof">${radarSVG(p)}${posMapSVG(p)}</div>`}${kn < 2 ? '' : `<div class="row wrap" style="gap:6px">${CM.POS.filter(x => x !== 'GK' || isGK).map(x => { const v = Math.round(CM.slotRating(p, x)); return `<span class="tag" style="font-size:12px">${CM.POS_TR[x]} <b class="${v >= abv - 3 ? 'good' : v >= abv * 0.8 ? 'warn' : 'bad'}">${v}</b></span>`; }).join('')}</div>`}</div>
+    <div class="card"><h2>Profil ve pozisyonlar</h2>${kn < 2 ? scoutCard(p, kn) : `<div class="prof">${radarSVG(p)}${posMapSVG(p)}</div>`}${kn < 2 ? '' : `<div class="row wrap" style="gap:6px">${CM.POS.filter(x => x !== 'GK' || isGK).map(x => { const v = Math.round(CM.slotRating(p, x)); return `<span class="tag" style="font-size:12px">${CM.POS_TR[x]} <b class="${v >= abv - 3 ? 'good' : v >= abv * 0.8 ? 'warn' : 'bad'}">${v}</b></span>`; }).join('')}</div>`}</div>
     <div class="card"><h2>Bu sezon</h2><div class="kv"><div><span>Maç</span><b>${p.st.apps}</b></div><div><span>Gol / Asist</span><b>${p.st.goals} / ${p.st.assists}</b></div><div><span>Ort. puan</span><b>${p.st.rN ? CM.avgRating(p).toFixed(2) : '-'}</b></div><div><span>Kart (S/K)</span><b>${p.st.yc} / ${p.st.rc}</b></div><div><span>Kariyer maç</span><b>${p.career.apps}</b></div><div><span>Kariyer gol</span><b>${p.career.goals}</b></div></div>
       ${(() => { const v = CM.perfIndex(p); const lb = CM.perfLabel(v); const pl = p.perfLast && p.perfLast.season === CM.G.season - 1 ? p.perfLast : null;
         return (lb ? `<div class="small" style="margin-top:8px">Sezon performansı: <b class="${v >= 0.6 ? 'good' : v >= 0.2 ? 'acc' : v < -0.4 ? 'bad' : ''}">${lb}</b>${v > 0.4 ? ' · gelişimi hızlandırıyor' + (p.perfH != null && p.perfH >= 0.6 && v >= 0.6 ? ' (istikrarlı: sezon sonu ×1,5)' : '') : v < -0.2 ? ' · gelişimi yavaşlıyor' : ''}</div>` : '<div class="tiny mut" style="margin-top:8px">Performans endeksi için düzenli forma gerekir (maçların %40\'ı, en az 5 maç).</div>')
@@ -1449,6 +1462,8 @@ const ACT = {
   training: d => { CM.setTraining(d.k); autosave(); render(); toast('Antrenman: ' + CM.TRAINING[d.k].name); },
   budget: d => { const r = CM.budgetTransfer(+d.w); toast(r.msg); if (r.ok) { autosave(); render(); } },
   academy: d => { const r = CM.upgradeAcademy(d.k); toast(r.msg); if (r.ok) { autosave(); render(); } },
+  vacgo: d => { const r = CM.vacation(+d.w); S.vacRep = r; autosave(); S.fxWeek = null; if (r.ended) { CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); } else { go('vacation', {}, { replace: true }); toast('Tatil bitti.'); } },
+  scoutord: d => { const r = CM.orderScout(+d.p, +d.lv); toast(r.msg); autosave(); render(); },
   skipweek: () => {
     const w0 = G().week; CM.playWeek(null); autosave(); S.fxWeek = null;
     if (G().week >= CM.SEASON_WEEKS) { CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); }

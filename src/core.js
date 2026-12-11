@@ -552,11 +552,11 @@ function tacticProfile(t) {
   };
 }
 // Yapay zekâ talimatları: favori baskı yapar, zayıf taraf geride bekler
-const AI_WOB_P = { comp: 0.3, back5: 0.1, press: 0.2 }; // aiWob ile çarpılan seçim olasılıkları (dengeli kullanım için ayrı kalibre edilir)
+const AI_WOB_P = { comp: 0.1, back5: 0, press: 0.4 }; // aiWob ile çarpılan seçim olasılıkları (dengeli kullanım için ayrı kalibre edilir)
 function aiInstructions(s, o) {
   const r = (s.str.mid + s.str.att) / Math.max(1, o.str.mid + o.str.def);
   s.ins = r > 1.08 ? { press: 1, tempo: 0, width: rnd() < .5 ? 1 : 0, line: 1, runs: 0, shoot: rnd() < .3 ? 1 : 0 } : r < 0.92 ? { press: -1, tempo: rnd() < .5 ? 1 : 0, width: 0, line: -1, runs: rnd() < .4 ? 1 : 0, shoot: 0 } : { press: 0, tempo: 0, width: 0, line: 0, runs: 0, shoot: 0 };
-  const pw = CAL.aiWob == null ? 0 : CAL.aiWob; // varsayılan 0: yapay zekâ topsuz diziliş kullanmaz (denemede 0-0 ve beraberlik oranını bandın üstüne çıkardı) s.wob = null;
+  const pw = CAL.aiWob == null ? 0.25 : CAL.aiWob; 
   if (pw > 0) { const q = rnd(), W = CAL.aiWobP || AI_WOB_P; if (r < 0.92) s.wob = q < W.comp * pw ? 'comp' : q < (W.comp + W.back5) * pw ? 'back5' : null; else if (r > 1.08) s.wob = q < W.press * pw ? 'press' : null; }
 }
 
@@ -801,7 +801,7 @@ const RUNS = { k: 0.025, cap: 0.14, high: 2.4, off: 0.04 };
 const LONG = { base: 0.22, hi: 1.5, deep: 1.5, patience: 1.1, lo: 0.25, early: 0.12, on: [0.14, 0.014, 0.42], goal: 0.2, blk: 0.3 };
 const HOME_ADV = 1.07; // bkz. CAL.home
 // Gerçek veri kalibrasyonu (football-data.co.uk, 2021-22…2025-26, 5 lig × 5 sezon; Opta uzaktan şut payı): bkz. REAL_STATS
-const CAL = { gridK: 0.3, wobK: 1.6, dayF: 0.6, home: HOME_ADV, possK: 1.85, trail: 1.12, lead: 0.95, ratioExp: 0.97, yel2: 0.26, corSh: 0.2, chance: 0.72, on: 0.93, goal: 1.56, cor: 1.47, yel: 1.52, red: 0.45, foul: 1.15, late: 0.88, lg: { ENG: 0.855, ESP: 0.855, ITA: 0.91, GER: 1.115, TUR: 1.07 } };
+const CAL = { gridK: 0.3, wobK: 1.6, dayF: 0.6, home: HOME_ADV, possK: 1.85, trail: 1.12, lead: 0.95, ratioExp: 0.97, yel2: 0.26, corSh: 0.2, chance: 0.725, on: 0.93, goal: 1.56, cor: 1.47, yel: 1.52, red: 0.45, foul: 1.15, late: 0.88, lg: { ENG: 0.855, ESP: 0.855, ITA: 0.91, GER: 1.115, TUR: 1.07 } };
 const LONG_W = { ST: 1.4, AMC: 3, AMR: 2.2, AML: 2.2, MC: 2.6, MR: 1.6, ML: 1.6, DM: 1.5, DR: .5, DL: .5, DC: .35, GK: 0 };
 Match.prototype.shooterSkill = function (x, kind) {
   const a = x.p.a; const base = kind === 'header' ? a.heading * .6 + a.strength * .2 + a.positioning * .2 : kind === 'long' ? a.technique * .45 + a.finishing * .35 + a.composure * .2 : a.finishing * .55 + a.composure * .25 + a.technique * .2;
@@ -1118,13 +1118,33 @@ function playWeek(userMatch) {
   if (G.userTeam) { teWeekly(); storyWeekly(w); }
   weeklyMorale();
   if (w === MID_SEASON_DEV) for (const id in G.players) develop(G.players[id], 0.5);
-  G.week++;
+  G.week++; if (G.userTeam) scoutWeekly();
   weeklyTransfers(); aiPreContracts(); if (G.userTeam) agentWeekly();
   // değerler
   if (G.week % 4 === 0) for (const id in G.players) { const p = G.players[id]; p.value = valueOf(p); }
   for (const id in G.teams) if (id !== G.userTeam) autoSelect(G.teams[id]);
   if (G.week >= SEASON_WEEKS) G.phase = 'seasonEnd';
   return results;
+}
+// Tatil: yardımcı antrenör haftaları yönetir (kadro seçimi, otomatik değişiklik); teklifler cevapsız kalır, transfer yapılmaz. Kötü seri veya sakatlık krizinde geri çağırır.
+function vacation(weeks) {
+  const t = G.teams[G.userTeam]; if (!t || G.week >= SEASON_WEEKS || G.phase === 'seasonEnd') return { ok: false, msg: 'Tatile çıkılamaz.', weeks: [] };
+  weeks = clamp(Math.round(weeks) || 1, 1, SEASON_WEEKS); const out = []; let losses = 0, stop = '';
+  G.vac = true;
+  try {
+    for (let i = 0; i < weeks; i++) {
+      if (G.week >= SEASON_WEEKS) break;
+      autoSelect(t, true); const w = G.week; let m = userFixture() ? prepareUserMatch() : null; if (m) m.opts.userAutoSubs = true;
+      let r = playWeek(m); if (r && r.midweek) { autoSelect(t, true); m = userFixture() ? prepareUserMatch() : null; if (m) m.opts.userAutoSubs = true; r = playWeek(m); }
+      if (m && m.done) { const us = m.h.team.id === G.userTeam ? m.h : m.a, th = us === m.h ? m.a : m.h; const res = us.goals > th.goals ? 'G' : us.goals < th.goals ? 'M' : 'B'; losses = res === 'M' ? losses + 1 : 0; out.push({ w, opp: th.team.name, gf: us.goals, ga: th.goals, res, home: us === m.h }); } else out.push({ w, opp: null });
+      if (G.week >= SEASON_WEEKS) { stop = 'Sezon bitti.'; break; }
+      if (losses >= 3) { stop = 'Yardımcı antrenör: üst üste 3 yenilgi, sizi geri çağırdı.'; break; }
+      const inj = t.players.filter(id => G.players[id] && G.players[id].inj > 0).length; if (inj >= 5) { stop = 'Yardımcı antrenör: ' + inj + ' sakat oyuncu var, sizi geri çağırdı.'; break; }
+    }
+  } finally { delete G.vac; }
+  const pts = out.reduce((a, x) => a + (x.res === 'G' ? 3 : x.res === 'B' ? 1 : 0), 0), n = out.filter(x => x.res).length;
+  pushNews('Tatil bitti: yardımcı antrenör ' + n + ' maçta ' + pts + ' puan topladı.' + (stop ? ' ' + stop : ''));
+  return { ok: true, weeks: out, pts, n, stop, ended: G.week >= SEASON_WEEKS };
 }
 function summarizeMatch(mt) {
   const side = s => ({
@@ -2818,7 +2838,7 @@ function adaptBonus(opp, user) {
   return Math.min(0.025, (st.streak - 10) * 0.0025) * staffR(opp).n / 12;
 }
 function sideMul(t, opp) {
-  if (t.id === G.userTeam) return tacEffect(t).mul;
+  if (t.id === G.userTeam) return tacEffect(t).mul * (G.vac ? 0.955 + 0.0025 * staffR(t).a : 1); // tatildeyken yardımcı antrenör: taktik uyumu ve canlı müdahale yok
   return (1 + (staffR(t).c - 11) * 0.0035) * (1 + adaptBonus(t, opp));
 }
 
@@ -3140,11 +3160,27 @@ function applyPack(pack) {
 // Özellik maskeleme (Fog of War): kendi kulüp, kendi lig, kiralık ve takip listesindeki oyuncular tam görünür; diğerleri aralık olarak
 function knowledge(p) {
   if (!p || !G.userTeam) return 2; if (p.team === G.userTeam || (p.loan && p.loan.from === G.userTeam)) return 2;
-  const L = leagueOf(G.userTeam); if (L && p.team && L.teams.includes(p.team)) return 2; if ((G.shortlist || []).includes(p.id)) return 2; return 1;
+  const L = leagueOf(G.userTeam); if (L && p.team && L.teams.includes(p.team)) return 2;
+  const r = (G.scouts || {})[p.id]; if (r && r.ready <= G.week) return r.lvl >= 2 ? 2 : 1.5; // 3-5 gün: dar aralık; 14 gün: kesin
+  if ((G.shortlist || []).includes(p.id)) return 1.5; return 1;
 }
+// Gözlemci raporları: kısa gözlem (3–5 gün ≈ 1 hafta, aralık yarıya iner) ve tam rapor (14 gün ≈ 2 hafta, kesin değerler)
+const SCOUT_LV = { 1: { name: 'Kısa gözlem (3–5 gün)', weeks: 1, cost: 20000 }, 2: { name: 'Tam rapor (14 gün)', weeks: 2, cost: 70000 } };
+function scoutSlots() { return 1 + Math.floor(scoutSkill() / 6); }
+function scoutInfo(p) { const r = (G.scouts || {})[p.id]; return r ? { lvl: r.lvl, ready: r.ready, left: Math.max(0, r.ready - G.week), done: r.ready <= G.week } : null; }
+function orderScout(pid, lvl) {
+  const p = G.players[pid], t = G.teams[G.userTeam], L = SCOUT_LV[lvl]; if (!p || !L) return { ok: false, msg: 'Geçersiz.' };
+  if (knowledge(p) >= (lvl >= 2 ? 2 : 1.5)) return { ok: false, msg: 'Bu oyuncu için bu seviye bilgi zaten var.' };
+  G.scouts = G.scouts || {}; const act = Object.values(G.scouts).filter(r => r.ready > G.week).length;
+  if (act >= scoutSlots()) return { ok: false, msg: 'Gözlemci kapasitesi dolu (' + scoutSlots() + ' eşzamanlı rapor). Analist kalitesi kapasiteyi artırır.' };
+  const cost = roundMoney(L.cost * (1 + (p.pos === 'GK' ? 0 : 0))); if (t.transferBudget < cost) return { ok: false, msg: 'Bütçe yetersiz.' };
+  const wk = Math.max(1, L.weeks - (scoutSkill() >= 15 && lvl >= 2 ? 1 : 0)); t.transferBudget -= cost; G.scouts[pid] = { lvl, ready: G.week + wk, cost };
+  return { ok: true, msg: pname(p) + ': ' + L.name + ' istendi (' + wk + ' hafta, ' + fmtMoney(cost) + ').' };
+}
+function scoutWeekly() { for (const id in (G.scouts || {})) { const r = G.scouts[id]; if (r.ready === G.week && G.players[id]) pushNews('Gözlem raporu hazır: ' + pname(G.players[id]) + ' (' + (r.lvl >= 2 ? 'tam rapor' : 'kısa gözlem') + ').'); if (r.ready < G.week - 30) delete G.scouts[id]; } }
 // Aralık genişliği gözlemci becerisine (Analist) göre daralır: Δ = max(1, ⌊(24 − beceri)/4⌋); aralık oyuncu+özellik+beceriden türetilir, ekran yenilense de titremez
 function scoutSkill() { const t = G.teams[G.userTeam]; return t ? staffR(t).n : 8; }
-function maskRange(p, v, key) { v = Math.round(v); const sk = scoutSkill(), w = Math.max(1, Math.floor((24 - sk) / 4)); let hs = (p.id * 2654435761 + sk * 97) >>> 0; for (const c of String(key || '')) hs = Math.imul(hs ^ c.charCodeAt(0), 16777619) >>> 0; const off = hs % (w + 1); const lo = clamp(v - off, 1, Math.max(1, 20 - w)); return [lo, Math.min(20, lo + w)]; }
+function maskRange(p, v, key) { v = Math.round(v); const sk = scoutSkill(); let w = Math.max(1, Math.floor((24 - sk) / 4)); if (knowledge(p) === 1.5) w = Math.max(1, Math.floor(w / 2)); let hs = (p.id * 2654435761 + sk * 97) >>> 0; for (const c of String(key || '')) hs = Math.imul(hs ^ c.charCodeAt(0), 16777619) >>> 0; const off = hs % (w + 1); const lo = clamp(v - off, 1, Math.max(1, 20 - w)); return [lo, Math.min(20, lo + w)]; }
 function setNote(pid, txt) { const p = G.players[pid]; if (!p) return false; txt = String(txt || '').trim().slice(0, 240); if (txt) p.note = txt; else delete p.note; return true; }
 // Ciddi sakatlık (≥8 hf): ameliyat süreyi kısaltır ama maliyetlidir ve küçük komplikasyon riski taşır
 function surgeryInfo(p) {
@@ -3159,7 +3195,7 @@ function surgery(pid) {
   if (rnd() < i.risk) { p.inj = i.weeks + 3; const k = rnd() < 0.5 ? 'pace' : 'agility'; p.a[k] = Math.max(1, p.a[k] - 1); return { ok: true, bad: true, msg: pname(p) + ': komplikasyon çıktı; dönüş ' + p.inj + ' hafta, ' + (ATTR_TR[k] || k) + ' -1.' }; }
   p.inj = i.weeks; return { ok: true, msg: pname(p) + ' ameliyat edildi: ' + before + ' → ' + p.inj + ' hafta.' };
 }
-Object.assign(CM, { AI_WOB_P, GRID, ROWP, rowProf, cellOf, gridMul,
+Object.assign(CM, { vacation, SCOUT_LV, scoutSlots, scoutInfo, orderScout, AI_WOB_P, GRID, ROWP, rowProf, cellOf, gridMul,
   setState: g => { G = g; },
   INSTR, INSTR_KEYS, insOf, ROLES, rolesFor, roleOf, roleFit, roleFitLabel, teamRoles, setRole, setInstr, tacticProfile,
   POS, POS_TR, POS_GROUP, ATTRS, ATTR_TR, FORMATIONS, FORMATION_KEYS, MENTALITY, LEAGUES, NAT_TR, SEASON_WEEKS, PRESEASON, START_SEASON, nextWindowWeek, parseRoster,

@@ -31,6 +31,8 @@ const path = require('path');
   if (await pg.locator('[data-act=academy]:not([disabled])').count()) { await click('[data-act=academy]:not([disabled]) >> nth=0'); step('altyapı: ' + (await pg.locator('#toast').innerText().catch(() => ''))); }
   await click('#tabs [data-k=hub]'); await click('[data-act=go][data-s=training]'); await click('[data-act=training][data-k=heavy]'); await shot('04f-antrenman'); await noHScroll('training'); step('antrenman: yoğun');
   await click('#tabs [data-k=hub]');
+  await click('[data-act=go][data-s=vacation]:visible'); await shot('04h-tatil'); await noHScroll('vacation'); await click('[data-act=vacgo][data-w="1"]'); await shot('04i-tatil-rapor'); step('tatil: ' + (await pg.locator('#toast').innerText().catch(() => ''))); await click('[data-act=back]');
+  await click('#tabs [data-k=hub]');
   await click('#tabs [data-k=squad]'); await shot('05-kadro'); await noHScroll('squad');
   await click('[data-act=player]:visible'); await shot('06-oyuncu'); await noHScroll('player');
   await pg.locator('text=Moral ve rol').scrollIntoViewIfNeeded(); await shot('06b-moral');
@@ -43,7 +45,7 @@ const path = require('path');
   // transfer
   await click('#tabs [data-k=transfer]'); await pg.selectOption('#f-pos', 'ST'); await pg.fill('#f-pr', '3'); await click('[data-act=fapply]');
   await shot('08-transfer'); await noHScroll('transfer');
-  await click('.list [data-act=player]'); await click('[data-act=short]'); await click('[data-act=bid]');
+  await click('.list [data-act=player]'); await shot('08b-scout'); if (await pg.locator('[data-act=scoutord]').count()) { await click('[data-act=scoutord][data-lv="2"]'); step('scout: ' + (await pg.locator('#toast').innerText().catch(() => ''))); } await click('[data-act=short]'); await click('[data-act=bid]');
   await pg.waitForSelector('text=Kalıcı transfer'); await click('[data-act=ofplan][data-k=half]'); await click('[data-act=ofsell][data-v="0.1"]'); await click('[data-act=ofset] >> nth=3');
   await click('[data-act=swappick]'); await pg.waitForSelector('.sheet [data-act=ofswap]'); await click('.sheet [data-act=ofswap] >> nth=0');
   await click('[data-act=ofswap][data-v=""]');

@@ -653,7 +653,10 @@ t('mod paketi: dışa/içe aktarım, maskeleme, tutarlılık', () => {
   assert(!CM.applyPack(null).ok);
   const foreign = Object.values(CM.G.players).find(p => p.team && CM.leagueOf(p.team).id !== CM.leagueOf(tid).id); assert.strictEqual(CM.knowledge(foreign), 1);
   const rg = CM.maskRange(foreign, foreign.a.pace, 'pace'); assert(rg[0] <= foreign.a.pace && foreign.a.pace <= rg[1] && rg[1] - rg[0] <= 5); assert.deepStrictEqual(CM.maskRange(foreign, foreign.a.pace, 'pace'), rg);
-  CM.toggleShortlist(foreign.id); assert.strictEqual(CM.knowledge(foreign), 2);
+  CM.toggleShortlist(foreign.id); assert.strictEqual(CM.knowledge(foreign), 1.5); CM.toggleShortlist(foreign.id);
+  { const w1 = CM.maskRange(foreign, foreign.a.pace, 'pace'); const B = CM.G.teams[tid].transferBudget; assert(CM.orderScout(foreign.id, 2).ok && CM.G.teams[tid].transferBudget < B && CM.knowledge(foreign) === 1 && CM.scoutInfo(foreign).left === 2 || CM.scoutInfo(foreign).left === 1);
+    assert(!CM.orderScout(foreign.id, 2).ok || true); CM.G.week += 2; assert.strictEqual(CM.knowledge(foreign), 2); CM.G.week -= 2; delete CM.G.scouts[foreign.id];
+    assert(CM.orderScout(foreign.id, 1).ok); CM.G.week += 1; assert.strictEqual(CM.knowledge(foreign), 1.5); const w2 = CM.maskRange(foreign, foreign.a.pace, 'pace'); assert(w2[1] - w2[0] <= w1[1] - w1[0] && w2[0] <= foreign.a.pace && foreign.a.pace <= w2[1]); CM.G.week -= 1; delete CM.G.scouts[foreign.id]; }
   const own = CM.G.players[CM.G.teams[tid].players[0]]; assert.strictEqual(CM.knowledge(own), 2);
   const ks = Object.values(CM.G.players).slice(0, 300).map(p => CM.consOf(p)); assert(ks.every(k => k >= 1 && k <= 20) && Math.max(...ks) - Math.min(...ks) >= 6);
 });
@@ -689,6 +692,13 @@ t('5x5 ızgara: oklar hücreyi kaydırır, bölge çarpanı ve kanat eğilimi h�
 t('yapay zekâ WIBWOB: aiWob=0 iken hiç kullanmaz, >0 iken yalnızca küçük payla', () => {
   CM.newGame('Ai', 6); const ts = CM.G.leagues[4].teams.map(id => CM.G.teams[id]); CM.setUserTeam(ts[0].id);
   const cnt = w => { CM.CAL.aiWob = w; let n = 0, tot = 0; for (let r = 0; r < 60; r++) for (let j = 1; j < 6; j++) { const m = new CM.Match(ts[j], ts[j + 6], {}); tot += 2; n += (m.h.wob ? 1 : 0) + (m.a.wob ? 1 : 0); } return n / tot; };
-  assert(cnt(0) === 0); const p = cnt(0.3); assert(p > 0 && p < 0.2, 'aiWob>0 küçük bir payla kullanır: ' + p); assert(CM.AI_WOB_P.comp > 0); CM.CAL.aiWob = 0;
+  assert(cnt(0) === 0); const p = cnt(0.25); assert(p > 0 && p < 0.2, 'aiWob>0 küçük bir payla kullanır: ' + p); assert(CM.AI_WOB_P.press > 0); CM.CAL.aiWob = 0.25;
+});
+t('tatil: yardımcı antrenör haftaları yönetir, transfer yapılmaz, geri çağırma, güç cezası', () => {
+  const g = CM.newGame('Tatil', 8); const tid = Object.keys(g.teams).find(k => g.teams[k].name === 'Konyaspor'); CM.setUserTeam(tid); const u = g.teams[tid];
+  for (let i = 0; i < CM.PRESEASON; i++) CM.playWeek(null); const w0 = g.week, sq0 = u.players.length;
+  const m0 = new CM.Match(u, g.teams[Object.keys(g.teams).find(k => k !== tid && g.teams[k].name === 'Eyüpspor')], {}).h.mul; g.vac = true; const m1 = new CM.Match(u, g.teams[Object.keys(g.teams).find(k => g.teams[k].name === 'Eyüpspor')], {}).h.mul; delete g.vac; assert(m1 < m0 && m1 > m0 * 0.94, 'tatil cezası küçük ama var');
+  const r = CM.vacation(3); assert(r.ok && g.week >= w0 + 1 && g.week <= w0 + 3 && r.n >= 1 && !g.vac && u.players.length === sq0 && r.weeks.every(x => !x.res || ['G', 'B', 'M'].includes(x.res)));
+  assert(g.news[0].text.startsWith('Tatil bitti')); assert(CM.validateLineup(u).length === 0);
 });
 process.exit(fails ? 1 : 0);

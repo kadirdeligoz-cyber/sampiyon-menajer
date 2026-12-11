@@ -1,6 +1,7 @@
 // Izgara ↔ ok deneyi: aynı takım, farklı koşu okları (+ topsuz diziliş). node tests/grid_check.js [maç] [rakip]
 const CM = require('../src/core.js'); const N = +process.argv[2] || 600;
 const g = CM.newGame('Deney', 99); const id = n => Object.keys(g.teams).find(k => g.teams[k].name === n);
+if (process.argv[4]) CM.CAL.gridK = +process.argv[4];
 const A = g.teams[id('Samsunspor')], B = g.teams[id(process.argv[3] || 'Göztepe')];
 CM.setUserTeam(A.id); A.formation = '4-3-3'; CM.autoSelect(A, true); CM.CAL.aiWob = 0;
 const sl = CM.FORMATIONS['4-3-3'].slots;
