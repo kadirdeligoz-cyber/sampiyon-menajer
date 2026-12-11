@@ -400,6 +400,17 @@ body[data-screen="hub"] #view > .card:first-child { background: linear-gradient(
 @media (min-width: 1024px) { .ltabs { display: none; } #view .lt { display: block; } #view .row.lt-tak { display: flex; } }
 
 .mvs.grid .gl{stroke:rgba(255,255,255,.14);stroke-width:1;stroke-dasharray:2 3;vector-effect:non-scaling-stroke}
+
+@media (min-width: 1024px) {
+  body[data-screen="live"] #view { grid-auto-flow: row dense; gap: 12px; }
+  body[data-screen="live"] #view > .p2d-card { grid-column: 1; grid-row: 2; }
+  body[data-screen="live"] #view > #lzone { grid-column: 1; grid-row: 3; }
+  body[data-screen="live"] #view > #ladv { grid-column: 1; grid-row: 4; }
+  body[data-screen="live"] #view > .row.lt-tak { grid-column: 1; grid-row: 5; }
+  body[data-screen="live"] #view > #lstats { grid-column: 2; grid-row: 3 / span 3; align-self: start; }
+  body[data-screen="live"] #view > .feed { grid-column: 2; grid-row: 2; align-self: stretch; contain: size; overflow-y: auto; }
+  body[data-screen="live"] #view > .btns { grid-column: 1 / -1; grid-row: 6; }
+}
 </style>
 <div id="app"><header id="top"></header><main id="view"></main></div>
 <nav id="tabs" hidden></nav>
@@ -1451,7 +1462,7 @@ const RUNS = { k: 0.025, cap: 0.14, high: 2.4, off: 0.04 };
 const LONG = { base: 0.22, hi: 1.5, deep: 1.5, patience: 1.1, lo: 0.25, early: 0.12, on: [0.14, 0.014, 0.42], goal: 0.2, blk: 0.3 };
 const HOME_ADV = 1.07; // bkz. CAL.home
 // Gerçek veri kalibrasyonu (football-data.co.uk, 2021-22…2025-26, 5 lig × 5 sezon; Opta uzaktan şut payı): bkz. REAL_STATS
-const CAL = { gridK: 0.3, wobK: 1.6, dayF: 0.6, home: HOME_ADV, possK: 1.85, trail: 1.12, lead: 0.95, ratioExp: 0.97, yel2: 0.26, corSh: 0.2, chance: 0.725, on: 0.93, goal: 1.56, cor: 1.47, yel: 1.52, red: 0.45, foul: 1.15, late: 0.88, lg: { ENG: 0.855, ESP: 0.855, ITA: 0.91, GER: 1.115, TUR: 1.07 } };
+const CAL = { gridK: 0.3, wobK: 1.6, dayF: 0.6, home: HOME_ADV, possK: 1.85, trail: 1.12, lead: 0.95, ratioExp: 0.97, yel2: 0.26, corSh: 0.2, chance: 0.715, on: 0.93, goal: 1.58, cor: 1.47, yel: 1.52, red: 0.45, foul: 1.15, late: 0.88, lg: { ENG: 0.855, ESP: 0.855, ITA: 0.91, GER: 1.115, TUR: 1.07 } };
 const LONG_W = { ST: 1.4, AMC: 3, AMR: 2.2, AML: 2.2, MC: 2.6, MR: 1.6, ML: 1.6, DM: 1.5, DR: .5, DL: .5, DC: .35, GK: 0 };
 Match.prototype.shooterSkill = function (x, kind) {
   const a = x.p.a; const base = kind === 'header' ? a.heading * .6 + a.strength * .2 + a.positioning * .2 : kind === 'long' ? a.technique * .45 + a.finishing * .35 + a.composure * .2 : a.finishing * .55 + a.composure * .25 + a.technique * .2;
@@ -3610,6 +3621,18 @@ function agentWeekly() {
 }
 
 // ---------------------------------------------------------------- KUPA KURASI TÖRENİ
+// Bildirimler: teklif/kura (işlem bekler, çözülene dek kalır) + sakatlık, sözleşme bitişi, hazır gözlem raporu (görülünce silinir)
+function userAlerts() {
+  if (!G || !G.userTeam) return []; const t = G.teams[G.userTeam]; const seen = G.alertSeen = G.alertSeen || {}; const out = [];
+  for (const m of G.inbox) if (m.type === 'offer' || m.type === 'loan') { const p = G.players[m.pid]; out.push({ k: 'o' + m.id, kind: 'offer', text: (m.type === 'loan' ? 'Kiralık teklifi: ' : 'Satın alma teklifi: ') + (p ? pname(p) : '?'), act: 'hub', pend: true }); }
+  if (G.drawShow) out.push({ k: 'draw', kind: 'draw', text: 'Kura çekimi sonucu hazır', act: 'hub', pend: true });
+  for (const id of t.players) { const p = G.players[id]; if (!p) continue;
+    if (p.inj > 0) out.push({ k: 'i' + id + ':' + (G.week + p.inj), kind: 'inj', text: pname(p) + ' sakatlandı (' + p.inj + ' hafta)', act: 'player', pid: id });
+    if (G.week >= 28 && p.contract === 1 && !p.loan) out.push({ k: 'c' + id + ':' + G.season, kind: 'contract', text: pname(p) + ': sözleşme sezon sonunda bitiyor', act: 'player', pid: id }); }
+  for (const id in (G.scouts || {})) { const r = G.scouts[id]; if (r.ready <= G.week && G.players[id]) out.push({ k: 's' + id + ':' + r.ready, kind: 'scout', text: 'Gözlem raporu hazır: ' + pname(G.players[id]), act: 'player', pid: +id }); }
+  return out.filter(a => a.pend || !seen[a.k]);
+}
+function ackAlerts() { const seen = G.alertSeen = G.alertSeen || {}; for (const a of userAlerts()) if (!a.pend) seen[a.k] = 1 }
 function drawPending() { return G.drawShow || null; }
 function drawDone() { G.drawShow = null; }
 
@@ -3845,7 +3868,7 @@ function surgery(pid) {
   if (rnd() < i.risk) { p.inj = i.weeks + 3; const k = rnd() < 0.5 ? 'pace' : 'agility'; p.a[k] = Math.max(1, p.a[k] - 1); return { ok: true, bad: true, msg: pname(p) + ': komplikasyon çıktı; dönüş ' + p.inj + ' hafta, ' + (ATTR_TR[k] || k) + ' -1.' }; }
   p.inj = i.weeks; return { ok: true, msg: pname(p) + ' ameliyat edildi: ' + before + ' → ' + p.inj + ' hafta.' };
 }
-Object.assign(CM, { vacation, SCOUT_LV, scoutSlots, scoutInfo, orderScout, AI_WOB_P, GRID, ROWP, rowProf, cellOf, gridMul,
+Object.assign(CM, { userAlerts, ackAlerts, vacation, SCOUT_LV, scoutSlots, scoutInfo, orderScout, AI_WOB_P, GRID, ROWP, rowProf, cellOf, gridMul,
   setState: g => { G = g; },
   INSTR, INSTR_KEYS, insOf, ROLES, rolesFor, roleOf, roleFit, roleFitLabel, teamRoles, setRole, setInstr, tacticProfile,
   POS, POS_TR, POS_GROUP, ATTRS, ATTR_TR, FORMATIONS, FORMATION_KEYS, MENTALITY, LEAGUES, NAT_TR, SEASON_WEEKS, PRESEASON, START_SEASON, nextWindowWeek, parseRoster,
@@ -3998,7 +4021,7 @@ const COLS = new Set(['hub', 'player', 'board', 'finance', 'club', 'training', '
 function sideTop() {
   const g = G(); const f = CM.userFixture(); const end = g.phase === 'seasonEnd' || g.phase === 'summary';
   const label = end ? 'Sezonu bitir' : f ? 'Maça git' : 'Haftayı geç';
-  const msgs = g.inbox.filter(m => m.type === 'offer' || m.type === 'loan').length + (CM.drawPending() ? 1 : 0);
+  const msgs = CM.userAlerts().length;
   return `<div class="side-top"><div class="side-date">${esc(CM.seasonLabel(g.season))} · ${Math.min(g.week + 1, CM.SEASON_WEEKS)}. hafta</div><button class="side-cont" data-act="cont">${label} ›</button>${msgs ? `<button class="side-msg" data-act="msgs">● ${msgs} yeni mesaj</button>` : ''}</div>`;
 }
 function applyTheme(t) {
@@ -4084,6 +4107,10 @@ function hubForm(L, t) {
   return `<div class="card hubform"><h2 style="margin:0 0 8px">Son maçlar</h2><div class="formstrip">${out.reverse().map(({ f, w }) => { const home = f.h === t.id; const my = home ? f.hg : f.ag, op = home ? f.ag : f.hg; const c = my > op ? 'W' : my < op ? 'L' : 'D'; const o = team(home ? f.a : f.h);
     return `<div class="fm ${c}" title="${esc(o.name)}"><span class="tiny mut">${w + 1}.hf ${home ? 'E' : 'D'}</span>${crest(o, 26)}<b>${my}-${op}</b></div>`; }).join('')}</div></div>`;
 }
+SCREENS.alerts = () => {
+  const al = CM.userAlerts(); CM.ackAlerts(); const ic = { offer: '💼', draw: '🎲', inj: '🩹', contract: '📄', scout: '🔍' };
+  return { title: 'Mesajlar', sub: al.length + ' bildirim', html: al.length ? `<div class="list">${al.map(a => a.act === 'player' ? `<button class="li card" data-act="player" data-p="${a.pid}"><span>${ic[a.kind]}</span><div class="grow">${esc(a.text)}</div><span class="mut">›</span></button>` : `<button class="li card" data-act="tab" data-k="hub"><span>${ic[a.kind]}</span><div class="grow">${esc(a.text)}</div><span class="mut">›</span></button>`).join('')}</div>` : '<div class="card small mut">Yeni bildirim yok.</div>' };
+};
 SCREENS.vacation = () => {
   const g = G(), t = userTeam(), a = CM.staffR(t).a, left = CM.SEASON_WEEKS - g.week; const rep = S.vacRep;
   const chips = [1, 2, 4, 8].filter(n => n < left).concat([left]).map(n => `<button class="btn" data-act="vacgo" data-w="${n}">${n === left ? 'Sezon sonuna (' + n + ' hf)' : n + ' hafta'}</button>`).join('');
@@ -5357,7 +5384,7 @@ const ACT = {
   fulltime: () => { const m = S.match; S.match = null; finishWeek(m); },
   afterresult: () => { if (G().week >= CM.SEASON_WEEKS) { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); } else go('hub', {}, { reset: true }); },
   ltab: d => { S.ltab = d.k; document.querySelectorAll('.ltabs .chip').forEach(c => c.classList.toggle('on', c.dataset.k === d.k)); const v = $('#view'); if (v) v.dataset.ltab = d.k; drawLive(true); },
-  msgs: () => go('hub', {}, { reset: true }),
+  msgs: () => go('alerts'),
   cont: () => { const g = G(); if (S.screen === 'live') return toast('Maç devam ediyor.'); if (g.phase === 'seasonEnd' || g.phase === 'summary') return ACT.seasonend(); if (CM.userFixture()) return go('prematch'); ACT.skipweek(); },
   seasonend: () => { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); },
   job: d => { S.job = d.t; render(); },

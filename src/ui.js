@@ -132,7 +132,7 @@ const COLS = new Set(['hub', 'player', 'board', 'finance', 'club', 'training', '
 function sideTop() {
   const g = G(); const f = CM.userFixture(); const end = g.phase === 'seasonEnd' || g.phase === 'summary';
   const label = end ? 'Sezonu bitir' : f ? 'Maça git' : 'Haftayı geç';
-  const msgs = g.inbox.filter(m => m.type === 'offer' || m.type === 'loan').length + (CM.drawPending() ? 1 : 0);
+  const msgs = CM.userAlerts().length;
   return `<div class="side-top"><div class="side-date">${esc(CM.seasonLabel(g.season))} · ${Math.min(g.week + 1, CM.SEASON_WEEKS)}. hafta</div><button class="side-cont" data-act="cont">${label} ›</button>${msgs ? `<button class="side-msg" data-act="msgs">● ${msgs} yeni mesaj</button>` : ''}</div>`;
 }
 function applyTheme(t) {
@@ -218,6 +218,10 @@ function hubForm(L, t) {
   return `<div class="card hubform"><h2 style="margin:0 0 8px">Son maçlar</h2><div class="formstrip">${out.reverse().map(({ f, w }) => { const home = f.h === t.id; const my = home ? f.hg : f.ag, op = home ? f.ag : f.hg; const c = my > op ? 'W' : my < op ? 'L' : 'D'; const o = team(home ? f.a : f.h);
     return `<div class="fm ${c}" title="${esc(o.name)}"><span class="tiny mut">${w + 1}.hf ${home ? 'E' : 'D'}</span>${crest(o, 26)}<b>${my}-${op}</b></div>`; }).join('')}</div></div>`;
 }
+SCREENS.alerts = () => {
+  const al = CM.userAlerts(); CM.ackAlerts(); const ic = { offer: '💼', draw: '🎲', inj: '🩹', contract: '📄', scout: '🔍' };
+  return { title: 'Mesajlar', sub: al.length + ' bildirim', html: al.length ? `<div class="list">${al.map(a => a.act === 'player' ? `<button class="li card" data-act="player" data-p="${a.pid}"><span>${ic[a.kind]}</span><div class="grow">${esc(a.text)}</div><span class="mut">›</span></button>` : `<button class="li card" data-act="tab" data-k="hub"><span>${ic[a.kind]}</span><div class="grow">${esc(a.text)}</div><span class="mut">›</span></button>`).join('')}</div>` : '<div class="card small mut">Yeni bildirim yok.</div>' };
+};
 SCREENS.vacation = () => {
   const g = G(), t = userTeam(), a = CM.staffR(t).a, left = CM.SEASON_WEEKS - g.week; const rep = S.vacRep;
   const chips = [1, 2, 4, 8].filter(n => n < left).concat([left]).map(n => `<button class="btn" data-act="vacgo" data-w="${n}">${n === left ? 'Sezon sonuna (' + n + ' hf)' : n + ' hafta'}</button>`).join('');
@@ -1491,7 +1495,7 @@ const ACT = {
   fulltime: () => { const m = S.match; S.match = null; finishWeek(m); },
   afterresult: () => { if (G().week >= CM.SEASON_WEEKS) { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); } else go('hub', {}, { reset: true }); },
   ltab: d => { S.ltab = d.k; document.querySelectorAll('.ltabs .chip').forEach(c => c.classList.toggle('on', c.dataset.k === d.k)); const v = $('#view'); if (v) v.dataset.ltab = d.k; drawLive(true); },
-  msgs: () => go('hub', {}, { reset: true }),
+  msgs: () => go('alerts'),
   cont: () => { const g = G(); if (S.screen === 'live') return toast('Maç devam ediyor.'); if (g.phase === 'seasonEnd' || g.phase === 'summary') return ACT.seasonend(); if (CM.userFixture()) return go('prematch'); ACT.skipweek(); },
   seasonend: () => { if (G().phase !== 'summary') CM.endSeason(); autosave(); S.job = null; go('seasonend', {}, { reset: true }); },
   job: d => { S.job = d.t; render(); },

@@ -801,7 +801,7 @@ const RUNS = { k: 0.025, cap: 0.14, high: 2.4, off: 0.04 };
 const LONG = { base: 0.22, hi: 1.5, deep: 1.5, patience: 1.1, lo: 0.25, early: 0.12, on: [0.14, 0.014, 0.42], goal: 0.2, blk: 0.3 };
 const HOME_ADV = 1.07; // bkz. CAL.home
 // Gerçek veri kalibrasyonu (football-data.co.uk, 2021-22…2025-26, 5 lig × 5 sezon; Opta uzaktan şut payı): bkz. REAL_STATS
-const CAL = { gridK: 0.3, wobK: 1.6, dayF: 0.6, home: HOME_ADV, possK: 1.85, trail: 1.12, lead: 0.95, ratioExp: 0.97, yel2: 0.26, corSh: 0.2, chance: 0.725, on: 0.93, goal: 1.56, cor: 1.47, yel: 1.52, red: 0.45, foul: 1.15, late: 0.88, lg: { ENG: 0.855, ESP: 0.855, ITA: 0.91, GER: 1.115, TUR: 1.07 } };
+const CAL = { gridK: 0.3, wobK: 1.6, dayF: 0.6, home: HOME_ADV, possK: 1.85, trail: 1.12, lead: 0.95, ratioExp: 0.97, yel2: 0.26, corSh: 0.2, chance: 0.715, on: 0.93, goal: 1.58, cor: 1.47, yel: 1.52, red: 0.45, foul: 1.15, late: 0.88, lg: { ENG: 0.855, ESP: 0.855, ITA: 0.91, GER: 1.115, TUR: 1.07 } };
 const LONG_W = { ST: 1.4, AMC: 3, AMR: 2.2, AML: 2.2, MC: 2.6, MR: 1.6, ML: 1.6, DM: 1.5, DR: .5, DL: .5, DC: .35, GK: 0 };
 Match.prototype.shooterSkill = function (x, kind) {
   const a = x.p.a; const base = kind === 'header' ? a.heading * .6 + a.strength * .2 + a.positioning * .2 : kind === 'long' ? a.technique * .45 + a.finishing * .35 + a.composure * .2 : a.finishing * .55 + a.composure * .25 + a.technique * .2;
@@ -2960,6 +2960,18 @@ function agentWeekly() {
 }
 
 // ---------------------------------------------------------------- KUPA KURASI TÖRENİ
+// Bildirimler: teklif/kura (işlem bekler, çözülene dek kalır) + sakatlık, sözleşme bitişi, hazır gözlem raporu (görülünce silinir)
+function userAlerts() {
+  if (!G || !G.userTeam) return []; const t = G.teams[G.userTeam]; const seen = G.alertSeen = G.alertSeen || {}; const out = [];
+  for (const m of G.inbox) if (m.type === 'offer' || m.type === 'loan') { const p = G.players[m.pid]; out.push({ k: 'o' + m.id, kind: 'offer', text: (m.type === 'loan' ? 'Kiralık teklifi: ' : 'Satın alma teklifi: ') + (p ? pname(p) : '?'), act: 'hub', pend: true }); }
+  if (G.drawShow) out.push({ k: 'draw', kind: 'draw', text: 'Kura çekimi sonucu hazır', act: 'hub', pend: true });
+  for (const id of t.players) { const p = G.players[id]; if (!p) continue;
+    if (p.inj > 0) out.push({ k: 'i' + id + ':' + (G.week + p.inj), kind: 'inj', text: pname(p) + ' sakatlandı (' + p.inj + ' hafta)', act: 'player', pid: id });
+    if (G.week >= 28 && p.contract === 1 && !p.loan) out.push({ k: 'c' + id + ':' + G.season, kind: 'contract', text: pname(p) + ': sözleşme sezon sonunda bitiyor', act: 'player', pid: id }); }
+  for (const id in (G.scouts || {})) { const r = G.scouts[id]; if (r.ready <= G.week && G.players[id]) out.push({ k: 's' + id + ':' + r.ready, kind: 'scout', text: 'Gözlem raporu hazır: ' + pname(G.players[id]), act: 'player', pid: +id }); }
+  return out.filter(a => a.pend || !seen[a.k]);
+}
+function ackAlerts() { const seen = G.alertSeen = G.alertSeen || {}; for (const a of userAlerts()) if (!a.pend) seen[a.k] = 1 }
 function drawPending() { return G.drawShow || null; }
 function drawDone() { G.drawShow = null; }
 
@@ -3195,7 +3207,7 @@ function surgery(pid) {
   if (rnd() < i.risk) { p.inj = i.weeks + 3; const k = rnd() < 0.5 ? 'pace' : 'agility'; p.a[k] = Math.max(1, p.a[k] - 1); return { ok: true, bad: true, msg: pname(p) + ': komplikasyon çıktı; dönüş ' + p.inj + ' hafta, ' + (ATTR_TR[k] || k) + ' -1.' }; }
   p.inj = i.weeks; return { ok: true, msg: pname(p) + ' ameliyat edildi: ' + before + ' → ' + p.inj + ' hafta.' };
 }
-Object.assign(CM, { vacation, SCOUT_LV, scoutSlots, scoutInfo, orderScout, AI_WOB_P, GRID, ROWP, rowProf, cellOf, gridMul,
+Object.assign(CM, { userAlerts, ackAlerts, vacation, SCOUT_LV, scoutSlots, scoutInfo, orderScout, AI_WOB_P, GRID, ROWP, rowProf, cellOf, gridMul,
   setState: g => { G = g; },
   INSTR, INSTR_KEYS, insOf, ROLES, rolesFor, roleOf, roleFit, roleFitLabel, teamRoles, setRole, setInstr, tacticProfile,
   POS, POS_TR, POS_GROUP, ATTRS, ATTR_TR, FORMATIONS, FORMATION_KEYS, MENTALITY, LEAGUES, NAT_TR, SEASON_WEEKS, PRESEASON, START_SEASON, nextWindowWeek, parseRoster,

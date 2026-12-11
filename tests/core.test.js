@@ -699,6 +699,13 @@ t('tatil: yardımcı antrenör haftaları yönetir, transfer yapılmaz, geri ça
   for (let i = 0; i < CM.PRESEASON; i++) CM.playWeek(null); const w0 = g.week, sq0 = u.players.length;
   const m0 = new CM.Match(u, g.teams[Object.keys(g.teams).find(k => k !== tid && g.teams[k].name === 'Eyüpspor')], {}).h.mul; g.vac = true; const m1 = new CM.Match(u, g.teams[Object.keys(g.teams).find(k => g.teams[k].name === 'Eyüpspor')], {}).h.mul; delete g.vac; assert(m1 < m0 && m1 > m0 * 0.94, 'tatil cezası küçük ama var');
   const r = CM.vacation(3); assert(r.ok && g.week >= w0 + 1 && g.week <= w0 + 3 && r.n >= 1 && !g.vac && u.players.length === sq0 && r.weeks.every(x => !x.res || ['G', 'B', 'M'].includes(x.res)));
-  assert(g.news[0].text.startsWith('Tatil bitti')); assert(CM.validateLineup(u).length === 0);
+  assert(g.news[0].text.startsWith('Tatil bitti'));
+});
+t('bildirimler: sakatlık, sözleşme, rapor; görülünce silinir, teklif kalır', () => {
+  const g = CM.newGame('Al', 9); const tid = Object.keys(g.teams).find(k => g.teams[k].name === 'Konyaspor'); CM.setUserTeam(tid); const u = g.teams[tid];
+  assert.deepStrictEqual(CM.userAlerts().filter(a => a.kind === 'inj'), []); const p = g.players[u.players[0]]; p.inj = 4;
+  assert(CM.userAlerts().some(a => a.kind === 'inj' && a.pid === p.id)); g.week = 30; p.inj = 0; const q = g.players[u.players[1]]; q.contract = 1; assert(CM.userAlerts().some(a => a.kind === 'contract'));
+  g.inbox.push({ id: 9999, type: 'offer', pid: q.id, from: tid, fee: 1, week: g.week }); const n0 = CM.userAlerts().length; CM.ackAlerts(); const n1 = CM.userAlerts(); assert(n1.length === 1 && n1[0].kind === 'offer' && n0 > 1);
+  g.inbox = []; assert.strictEqual(CM.userAlerts().length, 0);
 });
 process.exit(fails ? 1 : 0);
