@@ -301,7 +301,7 @@ table.t tr.xi td:first-child { box-shadow: inset 3px 0 var(--acc); }
   #top h1 { font-size: 27px; }
   #tabs { top: 0; bottom: 0; right: auto; width: 236px; flex-direction: column; justify-content: flex-start; border-top: 0; border-right: 1px solid #243152;
     background: linear-gradient(180deg, color-mix(in srgb, var(--club1) 55%, #0a0f1c), #0a0f1c 280px); padding: 0; }
-  #tabs::before { content: "ŞAMPİYON MENAJER"; display: block; padding: 22px 22px 18px; font: 800 22px/1 var(--f-disp); letter-spacing: .06em; color: #fff; border-bottom: 3px solid var(--club2); }
+  #tabs::before { content: "CHAMPIONS MANAGER TR\A by Deligoz"; white-space: pre; display: block; padding: 22px 22px 18px; font: 600 13px/1.5 var(--f-body); letter-spacing: .08em; color: #fff; border-bottom: 3px solid var(--club2); }
   #tabs .in { grid-template-columns: 1fr; max-width: none; padding: 12px 10px; gap: 4px; }
   #tabs button { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; font-size: 16px; border-radius: 10px; }
   #tabs button:hover { background: rgba(255,255,255,.05); color: var(--fg); }
@@ -330,3 +330,29 @@ body[data-screen="hub"] #view > .card:first-child { background: linear-gradient(
   .side2 button.on { color: var(--acc); background: rgba(255,182,39,.1); }
   #tabs { overflow-y: auto; }
 }
+.shotmap, .xgchart { width: 100%; height: auto; display: block; border-radius: 8px; }
+.shotleg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+.shotleg i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.sqsub { gap: 6px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; align-items: center; }
+.sqsub .sqc { width: 30px; flex: none; }
+.sqsub .tag { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+/* Ana sayfa: lig durumu ve son maçlar */
+.hubtab, .hubform { padding: 12px 14px; }
+.mrow { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; border-radius: 8px; }
+.mrow + .mrow { border-top: 1px solid rgba(255,255,255,.05); }
+.mrow.me { background: color-mix(in srgb, var(--club1) 30%, transparent); font-weight: 700; }
+.mrow.gap { border-top: 1px dashed rgba(255,255,255,.2); }
+.mrow.mh { color: var(--mut); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }
+.mrow .mp { width: 18px; text-align: right; color: var(--mut); font-variant-numeric: tabular-nums; }
+.mrow .mn { width: 26px; text-align: right; font-variant-numeric: tabular-nums; }
+.mrow .mf { display: flex; gap: 3px; width: 46px; justify-content: center; }
+.mrow .mf i { width: 7px; height: 7px; border-radius: 50%; background: var(--mut); }
+.mrow .mf i.fG { background: var(--good); } .mrow .mf i.fM { background: var(--bad); } .mrow .mf i.fB { background: var(--warn); }
+.formstrip { display: flex; gap: 8px; }
+.formstrip .fm { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 10px; background: rgba(255,255,255,.04); border-top: 3px solid var(--mut); }
+.formstrip .fm.W { border-top-color: var(--good); } .formstrip .fm.L { border-top-color: var(--bad); } .formstrip .fm.D { border-top-color: var(--warn); }
+.formstrip .fm b { font: 700 15px var(--f-head, inherit); font-variant-numeric: tabular-nums; }
+/* Marka */
+.logo { font-size: 44px; }
+.logo span.by { font: 600 16px/1 var(--f-body); letter-spacing: .14em; text-transform: none; margin-top: 10px; color: var(--acc); -webkit-text-fill-color: var(--acc); opacity: .95; }
+#tabs::first-line { font: 800 19px/1.15 var(--f-disp); letter-spacing: .05em; }

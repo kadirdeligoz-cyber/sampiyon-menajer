@@ -1,4 +1,4 @@
-/* Şampiyon Menajer 26-27 — oyun çekirdeği (DOM bağımsız) */
+/* Champions Manager TR 26-27 — oyun çekirdeği (DOM bağımsız) */
 (function (root) {
 'use strict';
 const CM = {};
@@ -601,7 +601,7 @@ function Match(home, away, opts) {
   if (this.opts.neutral) { this.h.neutral = true; this.a.neutral = true; }
   this.minute = 0; this.half = 1; this.events = []; this.done = false;
   this.ext1 = ri(0, 3); this.ext2 = ri(1, 5); this.scorers = [];
-  this.tl = []; this.marks = [];
+  this.tl = []; this.marks = []; this.shots = [];
   this.h.mul = sideMul(home, away); this.a.mul = sideMul(away, home);
   this.calc(this.h); this.calc(this.a);
   for (const [s, o] of [[this.h, this.a], [this.a, this.h]]) if (s.team.id !== G.userTeam) { aiInstructions(s, o); }
@@ -773,7 +773,7 @@ Match.prototype.shot = function (att, def, lab, creator, kind) {
   att.stats.shots++;
   const sk = this.shooterSkill(shooter, header ? 'header' : 'shot');
   if (rnd() < 0.17) { // blok
-    this.addXg(att, 0.03);
+    this.addXg(att, 0.03); this.rec(att, shooter, this._kind, 'block', 0.03);
     if (this.opts.commentary) this.log(lab, 'shot', att, tpl('shotBlock', { P: sname(shooter.p) }));
     if (rnd() < 0.4 * CAL.cor) this.corner(att, def, lab);
     return;
@@ -781,19 +781,22 @@ Match.prototype.shot = function (att, def, lab, creator, kind) {
   const pOn = clamp(0.2 + 0.022 * sk, 0.2, 0.68) * CAL.on;
   const gs = this.gkSkill(def);
   const pGoal = clamp(0.27 * Math.pow(sk / Math.max(3, gs), 0.8) * (header ? 0.9 : 1) * CAL.goal * this.lgf, 0.08, 0.7);
-  this.addXg(att, 0.98 * pOn * pGoal); // dönen top/korner devamı payıyla
+  const xgv = 0.98 * pOn * pGoal; this.addXg(att, xgv); // dönen top/korner devamı payıyla
   if (rnd() < pOn) {
     att.stats.sot++;
     if (rnd() < pGoal) {
+      this.rec(att, shooter, this._kind, 'goal', xgv);
       const assister = creator && creator !== shooter && rnd() < 0.75 ? creator : null;
       this.goal(att, def, lab, shooter, assister, header ? 'GOL! {P} kafayla filelere gönderdi!' : null);
     } else {
+      this.rec(att, shooter, this._kind, 'save', xgv);
       def.stats.saves++; const g = this.gk(def); if (g) g.rating += 0.25; if (this.vis) this.vis.k = 'save';
       this.log(lab, 'save', att, tpl('save', { P: sname(shooter.p), K: sname(g && g.p) }));
       shooter.rating += 0.05;
       if (rnd() < 0.3 * CAL.cor) this.corner(att, def, lab);
     }
   } else {
+    this.rec(att, shooter, this._kind, 'miss', xgv);
     if (rnd() < 0.05) this.log(lab, 'shot', att, tpl('post', { P: sname(shooter.p) }));
     else this.log(lab, 'shot', att, tpl('shotMiss', { P: sname(shooter.p) }));
   }
@@ -805,18 +808,20 @@ Match.prototype.longShot = function (att, def, lab, creator) {
   if (!shooter) return; att.stats.shots++; att.stats.long = (att.stats.long || 0) + 1; this._kind = 'long'; this.vis = { s: (att.home ? 'h' : 'a'), z: 'C', k: 'long', min: this.minute };
   if (G._bal) G._bal.cur.shots.long = (G._bal.cur.shots.long || 0) + 1;
   const sk = this.shooterSkill(shooter, 'long');
-  if (rnd() < LONG.blk) { this.addXg(att, 0.008); if (this.opts.commentary) this.log(lab, 'shot', att, tpl('shotBlock', { P: sname(shooter.p) })); if (rnd() < 0.45 * CAL.cor) this.corner(att, def, lab); return; }
+  if (rnd() < LONG.blk) { this.addXg(att, 0.008); this.rec(att, shooter, 'long', 'block', 0.008); if (this.opts.commentary) this.log(lab, 'shot', att, tpl('shotBlock', { P: sname(shooter.p) })); if (rnd() < 0.45 * CAL.cor) this.corner(att, def, lab); return; }
   const pOn = clamp(LONG.on[0] + LONG.on[1] * sk, LONG.on[0], LONG.on[2]);
   const pGoal = clamp(LONG.goal * Math.pow(sk / Math.max(3, this.gkSkill(def)), 1.1) * this.lgf, 0.03, 0.25);
   this.addXg(att, pOn * pGoal);
   if (this.opts.commentary) this.log(lab, 'shot', att, tpl('long', { P: sname(shooter.p) }));
   if (rnd() < pOn) {
     att.stats.sot++;
-    if (rnd() < pGoal) { att.stats.longG = (att.stats.longG || 0) + 1; return this.goal(att, def, lab, shooter, null, 'GOL! {P} ceza sahası dışından muhteşem bir vuruş!'); }
+    if (rnd() < pGoal) { this.rec(att, shooter, 'long', 'goal', pOn * pGoal); att.stats.longG = (att.stats.longG || 0) + 1; return this.goal(att, def, lab, shooter, null, 'GOL! {P} ceza sahası dışından muhteşem bir vuruş!'); }
+    this.rec(att, shooter, 'long', 'save', pOn * pGoal);
     def.stats.saves++; const g = this.gk(def); if (g) g.rating += 0.15;
     if (rnd() < 0.35 * CAL.cor) this.corner(att, def, lab);
-  }
+  } else this.rec(att, shooter, 'long', 'miss', pOn * pGoal);
 };
+Match.prototype.rec = function (att, who, kind, res, xg) { this.shots.push({ s: att.home ? 'h' : 'a', m: this.minute, k: kind, r: res, x: Math.round(xg * 1000) / 1000, p: sname(who.p), i: who.p.id }); }; // yalnızca görsel kayıt: rastgelelik tüketmez
 Match.prototype.addXg = function (s, v) { s.stats.xg += v; if (this._bk) this._bk[s === this.h ? 'hx' : 'ax'] += v; };
 Match.prototype.snap = function () { const f = s => ({ poss: s.stats.poss, xg: s.stats.xg, shots: s.stats.shots, att: s.stats.att }); return { h: f(this.h), a: f(this.a) }; };
 Match.prototype.mark = function (s, type, text) { this.marks.push({ min: this.label(this.minute), m: this.minute + (this.half === 2 ? 0 : 0), half: this.half, side: s ? (s.home ? 'h' : 'a') : null, type, text, snap: this.snap() }); };
@@ -855,8 +860,8 @@ Match.prototype.penalty = function (att, def, lab) { this._kind = 'pen'; if (G._
   const taker = this.active(att).filter(x => x.pos !== 'GK' && !x.inj).sort((a, b) => (b.p.a.finishing + b.p.a.composure) - (a.p.a.finishing + a.p.a.composure))[0];
   if (!taker) return;
   this.addXg(att, 0.76);
-  if (rnd() < 0.72 + taker.p.a.composure * 0.006) { att.stats.sot++; this.goal(att, def, lab, taker, null, 'GOL! {P} penaltıyı gole çevirdi!'); }
-  else { const g = this.gk(def); if (rnd() < .6) { att.stats.sot++; def.stats.saves++; if (g) g.rating += .6; } this.log(lab, 'save', att, tpl('penMiss', { P: sname(taker.p), K: sname(g && g.p) })); }
+  if (rnd() < 0.72 + taker.p.a.composure * 0.006) { att.stats.sot++; this.rec(att, taker, 'pen', 'goal', 0.76); this.goal(att, def, lab, taker, null, 'GOL! {P} penaltıyı gole çevirdi!'); }
+  else { this.rec(att, taker, 'pen', 'save', 0.76); const g = this.gk(def); if (rnd() < .6) { att.stats.sot++; def.stats.saves++; if (g) g.rating += .6; } this.log(lab, 'save', att, tpl('penMiss', { P: sname(taker.p), K: sname(g && g.p) })); }
 };
 Match.prototype.foul = function (def, att, lab) {
   this.vis = { s: (att.home ? 'h' : 'a'), z: 'C', k: 'foul', min: this.minute };
@@ -873,12 +878,12 @@ Match.prototype.foul = function (def, att, lab) {
   if (!d.off && rnd() < 0.09) { // tehlikeli serbest vuruş
     const tk = this.active(att).filter(x => x.pos !== 'GK').sort((a, b) => (b.p.a.technique + b.p.a.finishing) - (a.p.a.technique + a.p.a.finishing))[0];
     if (!tk) return;
-    att.stats.shots++; this.addXg(att, 0.38 * (0.18 + tk.p.a.technique * 0.004));
+    att.stats.shots++; const fxg = 0.38 * (0.18 + tk.p.a.technique * 0.004); this.addXg(att, fxg);
     if (rnd() < 0.38) {
       att.stats.sot++;
-      if (rnd() < 0.18 + tk.p.a.technique * 0.004) this.goal(att, def, lab, tk, null, 'GOL! {P} serbest vuruştan muhteşem bir gol attı!');
-      else { def.stats.saves++; const g = this.gk(def); this.log(lab, 'save', att, tpl('save', { P: sname(tk.p), K: sname(g && g.p) })); }
-    } else this.log(lab, 'shot', att, tpl('fk', { P: sname(tk.p) }) + ' Top auta gitti.');
+      if (rnd() < 0.18 + tk.p.a.technique * 0.004) { this.rec(att, tk, 'long', 'goal', fxg); this.goal(att, def, lab, tk, null, 'GOL! {P} serbest vuruştan muhteşem bir gol attı!'); }
+      else { this.rec(att, tk, 'long', 'save', fxg); def.stats.saves++; const g = this.gk(def); this.log(lab, 'save', att, tpl('save', { P: sname(tk.p), K: sname(g && g.p) })); }
+    } else this.log(lab, 'shot', att, tpl('fk', { P: sname(tk.p) }) + ' Top auta gitti.'), this.rec(att, tk, 'long', 'miss', fxg);
   }
 };
 Match.prototype.sendOff = function (s, x, lab, second) {
@@ -1075,7 +1080,7 @@ function summarizeMatch(mt) {
   });
   const tie = mt.tie;
   return { tl: mt.tl.map(b => b ? [b.hp, b.ap, Math.round(b.hx * 100) / 100, Math.round(b.ax * 100) / 100] : [0, 0, 0, 0]), marks: mt.marks.map(x => ({ min: x.min, half: x.half, side: x.side, type: x.type, text: x.text, snap: x.snap })), end: mt.snap(),
-    h: side(mt.h), a: side(mt.a), events: mt.events.filter(e => e.type !== 'flow').slice(-80), scorers: mt.scorers, motm: mt.motm ? { name: pname(mt.motm.p), rating: mt.motm.rating } : null, week: G.week + 1, season: G.season,
+    h: side(mt.h), a: side(mt.a), events: mt.events.filter(e => e.type !== 'flow').slice(-80), shots: mt.shots, scorers: mt.scorers, motm: mt.motm ? { name: pname(mt.motm.p), rating: mt.motm.rating } : null, week: G.week + 1, season: G.season,
     cup: tie ? { name: tie.cupName, round: tie.round, pen: tie.pen || null, win: tie.win, euro: tie.euro || null, g: tie.g != null ? tie.g : null, leg: tie.leg, agg: tie.agg || null, w: tie.w } : null };
 }
 

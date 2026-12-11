@@ -1,4 +1,4 @@
-# Şampiyon Menajer 26-27 — MVP
+# Champions Manager TR 26-27 — by Deligoz
 
 Mobil (dikey) futbol menajerliği oyunu. Bağımlılıksız HTML5/JS; tek dosyaya derlenir, telefon tarayıcısında veya ana ekrana eklenerek oynanır.
 
@@ -301,3 +301,11 @@ Tür konvansiyonları (koyu panel, yan menü, yoğun kadro tablosu, 2B maç gör
 - **2B maç görünümü:** motorun yalnızca görsel `m.vis` durumu (top tarafı, bölge, olay türü) ile oyuncu dizilimi ve top hareketi; rastgelelik tüketmez, maç sonuçlarını değiştirmez.
 - **Portreler:** oyuncu id'sinden türetilen prosedürel, kurgusal SVG yüzler (gerçek kişilere benzetme amacı yok), kulüp renginde forma.
 - **Maç öncesi kartı:** iki arma, iç saha/deplasman/tarafsız etiketi.
+
+## Maç sonu analizi ve ana sayfa kartları (v21)
+
+- **Şut haritası:** motor her şutu (tür, sonuç, xG, oyuncu) görsel olarak kaydeder (`m.shots`; rastgelelik tüketmez). Konum şut türüne göre yaklaşık yerleştirilir, kesin koordinat değildir. Gol, kurtarış ve auta/blok ayrı çizilir; yarıçap xG ile orantılıdır.
+- **xG akışı:** iki takım için dakikaya göre kümülatif xG, gol işaretleriyle.
+- **Ana sayfa:** "Lig durumu" (kendi sıramız çevresi, son 5 form noktaları) ve "Son maçlar" (rakip arması, skor, sonuç rengi).
+- **Mobil:** kadro listesinde yaş/form/kondisyon tek satıra sığar.
+- **Marka:** oyun adı Champions Manager TR, altında "by Deligoz".
