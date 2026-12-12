@@ -5254,7 +5254,10 @@ const ACT = {
   mgo: d => { closeModal(); go(d.s); },
   savequick: () => { saveTo('slot1'); closeModal(); },
   mainmenu: () => { closeModal(); autosave(); stopTimer(); S.match = null; go('menu', {}, { reset: true, force: true }); },
-  packexp: () => { const j = JSON.stringify(CM.exportPack('Kariyer dışa aktarımı')); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([j], { type: 'application/json' })); a.download = 'cmtr-paket.json'; document.body.appendChild(a); a.click(); a.remove(); toast('Paket indirildi.'); },
+  packexp: async () => { const j = JSON.stringify(CM.exportPack('Kariyer dışa aktarımı'));
+    const dl = window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null; // artifact görüntüleyicide indirme yeteneği
+    if (dl) { try { const r = await dl.save({ filename: 'cmtr-paket.json', data: j }); toast(r.status === 'saved' ? 'Paket kaydedildi.' : 'Paket gönderildi.'); } catch (e) { toast(e && e.code === 'declined' ? 'İndirme iptal edildi.' : 'İndirme kullanılamıyor.'); } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([j], { type: 'application/json' })); a.download = 'cmtr-paket.json'; document.body.appendChild(a); a.click(); a.remove(); toast('Paket indirildi.'); },
   packimp: () => { const f = $('#packfile').files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { let r; try { r = CM.applyPack(JSON.parse(rd.result)); } catch (e) { r = { ok: false, msg: 'JSON okunamadı.' }; } $('#packmsg').innerHTML = `<span class="${r.ok ? 'good' : 'bad'}">${esc(r.msg)}</span>`; if (r.ok) { autosave(); render(); } }; rd.readAsText(f); },
   pnote: d => { CM.setNote(+d.p, ($('#pnote') || {}).value); toast('Not kaydedildi.'); autosave(); },
   surgery: d => { const r = CM.surgery(+d.p); toast(r.msg); if (r.ok) autosave(); render(); },

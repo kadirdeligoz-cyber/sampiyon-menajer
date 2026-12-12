@@ -708,4 +708,16 @@ t('bildirimler: sakatlık, sözleşme, rapor; görülünce silinir, teklif kalı
   g.inbox.push({ id: 9999, type: 'offer', pid: q.id, from: tid, fee: 1, week: g.week }); const n0 = CM.userAlerts().length; CM.ackAlerts(); const n1 = CM.userAlerts(); assert(n1.length === 1 && n1[0].kind === 'offer' && n0 > 1);
   g.inbox = []; assert.strictEqual(CM.userAlerts().length, 0);
 });
+t('tatil: Avrupa ve kupa haftaları dahil sezon boyunca kesintisiz çalışır', () => {
+  let euroWk = 0, cupWk = 0, played = 0;
+  for (const seed of [12, 13, 14]) {
+    const g = CM.newGame('Vac' + seed, seed); const tid = Object.keys(g.teams).find(k => g.teams[k].name === 'Galatasaray'); CM.setUserTeam(tid); const u = g.teams[tid];
+    let guard = 0; while (g.week < CM.SEASON_WEEKS && guard++ < 60) {
+      const w = g.week; const f = CM.userFixture(); if (f && f.euro) euroWk++; if (f && f.cup) cupWk++;
+      const r = CM.vacation(1 + (guard % 4)); assert(r.ok && g.week > w, 'hafta ilerler'); assert(!g.vac, 'bayrak temizlenir'); played += r.n;
+      if (g.phase === 'seasonEnd') break; }
+    assert(g.week >= CM.SEASON_WEEKS || g.phase === 'seasonEnd', 'tatil sezonu bitirir'); assert(u.players.every(id => g.players[id]));
+  }
+  assert(played > 60, 'maçlar oynandı: ' + played); assert(euroWk + cupWk > 0, 'Avrupa/kupa haftası denendi');
+});
 process.exit(fails ? 1 : 0);

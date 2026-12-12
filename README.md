@@ -361,3 +361,7 @@ Rakip atak yaparken oyuncuların savunma fazındaki mevkisi ayrı seçilir (Takt
 - **Kalibrasyon:** `chance 0.725 → 0.715`, `goal 1.56 → 1.58` (aiWob 0.25 açık). Seed 7/11/21/33 + yeni 42/77: bant dışı 3,1,1,2 ve 2,1 (önceki ayarda 2,2,2,1). Şut ve şampiyon puanı genelde bantta; kalan sapmalar çoğunlukla SS/maç, sıra kalıcılığı ve hoca-puanı r (baz ayarda da görülen gürültü metrikleri). 0-0 seed 42'de %7.4 (bant ≤7.1). Güven: orta.
 - **Mesajlar:** `userAlerts()` teklif, kura, sakatlık, sözleşme bitişi (28. haftadan sonra), hazır gözlem raporu. Sayaç sidebar'da; tıklayınca Mesajlar ekranı açılır, görülen bildirimler silinir (teklif/kura çözülene dek kalır).
 - **Masaüstü canlı maç:** 2. sütun artık canlı anlatım (saha yüksekliğinde, kaydırmalı) + altında istatistikler; bölgeler ve taktik 1. sütunda.
+
+## v27.1
+- Mod paketi dışa aktarımı artifact'ta `downloads` yeteneğiyle kaydedilir (`window.claude.use('downloads')`); yoksa klasik indirme bağlantısına döner.
+- Test: tatil, Avrupa/kupa haftaları dahil 3 seed'de tüm sezonu yardımcı antrenörle oynatır.
